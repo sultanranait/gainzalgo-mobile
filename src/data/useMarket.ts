@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { applyTick, resample, type Bar, type Timeframe } from './timeframes';
-import { fetchBars, type PriceStatus } from './twelvedata';
+import { describeError, fetchBars, withRetry, type PriceStatus } from './twelvedata';
 import { onPrice as listenPrices, onStatus } from './priceFeed';
 
 const VISIBLE_BARS = 500;
+const MAX_QUEUED = 5000;
 
 type Listener = { onBars: (bars: Bar[]) => void; onBar: (bar: Bar) => void };
 
@@ -26,7 +27,11 @@ export function useMarket(tf: Timeframe, listener: Listener) {
     setError(null);
 
     const onPrice = (price: number, ts: number) => {
-      if (!ready) return void queued.push([price, ts]);
+      if (!ready) {
+        queued.push([price, ts]);
+        if (queued.length > MAX_QUEUED) queued.shift(); // history still failing; keep the newest ticks
+        return;
+      }
       const bar = applyTick(bars.current, price, ts, tf);
       if (!bar) return;
       setLast(bar);
@@ -35,18 +40,19 @@ export function useMarket(tf: Timeframe, listener: Listener) {
     const stopPrices = listenPrices(onPrice);
     const stopStatus = onStatus(setStatus);
 
-    fetchBars(tf.source, VISIBLE_BARS * tf.factor, { signal: ctrl.signal })
+    withRetry(() => fetchBars(tf.source, VISIBLE_BARS * tf.factor, { signal: ctrl.signal }), ctrl.signal, (e) =>
+      setError(describeError(e)),
+    )
       .then((src) => {
         bars.current = resample(src, tf).slice(-VISIBLE_BARS);
         ready = true;
+        setError(null);
+        setLoading(false);
         live.current.onBars(bars.current);
         setLast(bars.current[bars.current.length - 1] ?? null);
         queued.splice(0).forEach(([p, t]) => onPrice(p, t));
       })
-      .catch((e) => {
-        if (e.name !== 'AbortError') setError(String(e.message ?? e));
-      })
-      .finally(() => setLoading(false));
+      .catch(() => {}); // only an abort ends the retries, and that means the timeframe changed
 
     return () => {
       ctrl.abort();

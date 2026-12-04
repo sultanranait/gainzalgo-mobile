@@ -61,7 +61,34 @@ export async function fetchBars(
 const RATE_LIMIT_RETRIES = 3;
 const RATE_LIMIT_WAIT_MS = 20_000;
 
-function wait(ms: number, signal?: AbortSignal) {
+// Keep trying until it works or the caller aborts: 3 s, 6 s, 12 s … capped at 30 s between tries.
+// Covers starting offline, dropped connections and a provider outage.
+export async function withRetry<T>(
+  fn: () => Promise<T>,
+  signal: AbortSignal,
+  onError?: (e: Error) => void,
+  baseMs = 3000,
+): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await fn();
+    } catch (e) {
+      if ((e as Error).name === 'AbortError' || signal.aborted) throw e;
+      onError?.(e as Error);
+      await wait(Math.min(30_000, baseMs * 2 ** attempt), signal);
+    }
+  }
+}
+
+// A message people can act on, instead of the platform's networking error text.
+export function describeError(e: Error): string {
+  const raw = String(e.message ?? e);
+  if (/network request failed|fetch failed|unknownhost|unable to resolve|timed out|offline/i.test(raw))
+    return "Can't reach Twelve Data. Check the connection; retrying…";
+  return `${raw} Retrying…`;
+}
+
+export function wait(ms: number, signal?: AbortSignal) {
   return new Promise<void>((resolve, reject) => {
     const abort = () => {
       clearTimeout(timer);

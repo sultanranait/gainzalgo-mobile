@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { applyTick, resample, tfById, type Bar } from '../data/timeframes';
-import { fetchBars } from '../data/twelvedata';
+import { fetchBars, withRetry } from '../data/twelvedata';
 import { onPrice } from '../data/priceFeed';
 import { signalOnClose, type Signal } from './signals';
 import { deliver } from './deliver';
@@ -44,9 +44,9 @@ export function useAlerts(onFired: (f: Fired) => void) {
 
     timeframes.split(',').forEach((id) => {
       const tf = tfById(id);
-      fetchBars(tf.source, HISTORY * tf.factor, { signal: ctrl.signal })
+      withRetry(() => fetchBars(tf.source, HISTORY * tf.factor, { signal: ctrl.signal }), ctrl.signal)
         .then((src) => series.set(id, resample(src, tf).slice(-HISTORY)))
-        .catch(() => {});
+        .catch(() => {}); // aborted: the watched timeframes changed
     });
 
     const stop = onPrice((price, ts) => {

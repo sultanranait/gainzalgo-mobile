@@ -18,37 +18,48 @@
   var selecting = false;
   var countdownOn = true;
   var keepRange = null;
-  var signals = {}; // timestamp -> 'buy' | 'sell'
+  var signals = {}; // timestamp -> { side, tp, sl }
 
-  // BUY under the candle's low, SELL over its high, like the GainzAlgo signal tiles.
+  // Signal callouts like GainzAlgo's: SELL above the high pointing down, BUY under the low pointing up,
+  // with take-profit and stop-loss lines.
+  var BUY_BG = '#1bff29';
+  var SELL_BG = '#ff0000';
+  function fmt(n) { return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false }); }
   function drawSignals(p) {
     var ctx = p.ctx;
     var list = p.chart.getDataList();
     var range = p.chart.getVisibleRange();
+    var padX = 10, padY = 5, gap = 3, arrow = 8, radius = 7, offset = 6;
     ctx.save();
-    ctx.font = '700 10px Inter';
     ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
+    ctx.textBaseline = 'top';
     for (var i = Math.max(0, range.from); i < Math.min(list.length, range.to); i++) {
-      var side = signals[list[i].timestamp];
-      if (!side) continue;
-      var buy = side === 'buy';
+      var sg = signals[list[i].timestamp];
+      if (!sg) continue;
+      var buy = sg.side === 'buy';
+      var lines = [buy ? 'BUY' : 'SELL', 'TP: ' + fmt(sg.tp), 'SL: ' + fmt(sg.sl)];
+      ctx.font = '700 13px Inter';
+      var w = ctx.measureText(lines[0]).width;
+      ctx.font = '400 10px Inter';
+      w = Math.max(w, ctx.measureText(lines[1]).width, ctx.measureText(lines[2]).width) + padX * 2;
+      var h = padY * 2 + 13 + gap + 10 + gap + 10;
       var x = p.xAxis.convertToPixel(i);
-      var yEdge = p.yAxis.convertToPixel(buy ? list[i].low : list[i].high);
-      var w = buy ? 28 : 30, h = 16, gap = 10;
-      var boxY = buy ? yEdge + gap : yEdge - gap - h;
-      ctx.strokeStyle = buy ? UP : DOWN;
-      ctx.lineWidth = 1;
+      var tip = p.yAxis.convertToPixel(buy ? list[i].low : list[i].high) + (buy ? offset : -offset);
+      var top = buy ? tip + arrow : tip - arrow - h;
+      ctx.fillStyle = buy ? BUY_BG : SELL_BG;
       ctx.beginPath();
-      ctx.moveTo(x, buy ? yEdge + 2 : yEdge - 2);
-      ctx.lineTo(x, buy ? boxY : boxY + h);
-      ctx.stroke();
-      ctx.fillStyle = buy ? UP : DOWN;
+      if (ctx.roundRect) ctx.roundRect(x - w / 2, top, w, h, radius); else ctx.rect(x - w / 2, top, w, h);
+      ctx.fill();
       ctx.beginPath();
-      if (ctx.roundRect) ctx.roundRect(x - w / 2, boxY, w, h, 3); else ctx.rect(x - w / 2, boxY, w, h);
+      if (buy) { ctx.moveTo(x - arrow, top + 0.5); ctx.lineTo(x, tip); ctx.lineTo(x + arrow, top + 0.5); }
+      else { ctx.moveTo(x - arrow, top + h - 0.5); ctx.lineTo(x, tip); ctx.lineTo(x + arrow, top + h - 0.5); }
       ctx.fill();
       ctx.fillStyle = buy ? '#0a0a0d' : '#ffffff';
-      ctx.fillText(buy ? 'BUY' : 'SELL', x, boxY + h / 2 + 0.5);
+      ctx.font = '700 13px Inter';
+      ctx.fillText(lines[0], x, top + padY);
+      ctx.font = '400 10px Inter';
+      ctx.fillText(lines[1], x, top + padY + 13 + gap);
+      ctx.fillText(lines[2], x, top + padY + 13 + gap + 10 + gap);
     }
     ctx.restore();
     return true;
@@ -212,7 +223,7 @@
     },
     signals: function (m) {
       signals = {};
-      m.list.forEach(function (sg) { signals[sg.timestamp] = sg.side; });
+      m.list.forEach(function (sg) { signals[sg.timestamp] = sg; });
       chart.resize(); // cheapest public call that repaints every pane
     },
     countdown: function (m) {

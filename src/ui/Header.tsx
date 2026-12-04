@@ -81,9 +81,9 @@ export function Header({ tf, onTimeframe, onMoreTimeframes, onOptions }: Props) 
   );
 }
 
-function BtcLogo() {
+export function BtcLogo({ size = 20 }: { size?: number }) {
   return (
-    <Svg width={20} height={20} viewBox="0 0 32 32">
+    <Svg width={size} height={size} viewBox="0 0 32 32">
       <Circle cx={16} cy={16} r={16} fill="#F7931A" />
       <Path
         fill="#fff"

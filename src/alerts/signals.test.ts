@@ -14,6 +14,8 @@ test('a rally after a decline prints one BUY, a drop after it one SELL', () => {
   const sigs = computeSignals(series([...down, ...up, ...back]));
   assert.deepEqual(sigs.map((s) => s.side), ['buy', 'sell']);
   assert.ok(sigs[0].timestamp > 40 * 60_000 && sigs[0].timestamp < 70 * 60_000);
+  assert.ok(sigs[0].tp > sigs[0].price && sigs[0].sl < sigs[0].price, 'BUY: TP above, SL below');
+  assert.ok(sigs[1].tp < sigs[1].price && sigs[1].sl > sigs[1].price, 'SELL: TP below, SL above');
 });
 
 test('not enough bars, no signals', () => {

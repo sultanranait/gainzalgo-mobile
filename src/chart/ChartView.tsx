@@ -15,7 +15,7 @@ export type ChartHandle = {
   updateBar: (bar: Bar) => void;
   setSelecting: (on: boolean) => void;
   setCountdown: (on: boolean) => void;
-  setSignals: (list: { timestamp: number; side: 'buy' | 'sell' }[]) => void;
+  setSignals: (list: { timestamp: number; side: 'buy' | 'sell'; tp: number; sl: number }[]) => void;
 };
 
 type Props = {

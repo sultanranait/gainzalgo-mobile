@@ -1,15 +1,16 @@
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { ChevronDown, ChevronLeft, Trash2 } from 'lucide-react-native';
+import { Info, Plug, Search } from 'lucide-react-native';
 import * as Notifications from 'expo-notifications';
-import { tfById, type Timeframe } from '../data/timeframes';
+import { TIMEFRAMES, type Timeframe } from '../data/timeframes';
 import { SYMBOL } from '../data/twelvedata';
 import { STRATEGY, type Signal } from '../alerts/signals';
 import { ensurePushPermission, sendDiscord, sendWebhook } from '../alerts/deliver';
-import { SIDE_OPTIONS, hasDestination, type AlertRule, type AlertState, type SideFilter } from '../alerts/types';
+import { SIDE_OPTIONS, alertTfLabel, hasDestination, type AlertRule, type AlertState, type SideFilter } from '../alerts/types';
 import { alpha, colors, font } from '../theme';
-import { Button, Confirm, Segmented, Toggle, field } from './controls';
-import { SectionLabel, Sheet } from './Sheet';
+import { BtcLogo } from './Header';
+import { Button, Confirm, Field, Link, Select, Tabs, Toggle } from './controls';
+import { Sheet } from './Sheet';
 import { Toast } from './Toast';
 
 type Props = {
@@ -19,50 +20,64 @@ type Props = {
   state: AlertState;
   save: (next: AlertState) => Promise<void>;
   toast: (msg: string) => void;
-  lastPrice: number | null;
   toastMsg: string | null;
+  lastPrice: number | null;
 };
 
-type Tab = 'chart' | 'all';
+type Tab = 'chart' | 'all' | 'destinations';
 const TABS: { value: Tab; label: string }[] = [
   { value: 'chart', label: 'This chart' },
   { value: 'all', label: 'All alerts' },
+  { value: 'destinations', label: 'Destinations' },
 ];
+const MAX_INSTRUMENTS = 20;
+const TF_OPTIONS = TIMEFRAMES.map((t) => ({ value: t.id, label: alertTfLabel(t) }));
+const STRATEGY_OPTIONS = [{ value: STRATEGY.id, label: STRATEGY.label }];
+const INSTRUMENTS = [{ symbol: SYMBOL, type: 'crypto' }]; // the one pair this app charts
 
-const newRule = (tf: Timeframe): AlertRule => ({
+const newRule = (instrument: string, timeframe: string): AlertRule => ({
   id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
-  instrument: SYMBOL,
-  timeframe: tf.id,
+  instrument,
+  timeframe,
   strategyId: STRATEGY.id,
   side: 'both',
-  pushEnabled: true,
+  pushEnabled: false,
   discordEnabled: false,
   webhookEnabled: false,
 });
 
 const isHttps = (u: string) => /^https:\/\/\S+$/i.test(u.trim());
 
-// The site's alert manager: rules per chart (strategy, side, where to send), plus destinations.
-export function AlertSheet({ open, onClose, tf, state, save, toast, lastPrice, toastMsg }: Props) {
+// The site's alert manager: "This chart" edits this instrument's rule, "All alerts" lists every
+// instrument's rule, "Destinations" holds where alerts go. Edits stay in a draft until Save.
+export function AlertSheet({ open, onClose, tf, state, save, toast, toastMsg, lastPrice }: Props) {
   const [draft, setDraft] = useState(state);
   const [tab, setTab] = useState<Tab>('chart');
-  const [view, setView] = useState<'rules' | 'destinations'>('rules');
   const [error, setError] = useState<string | null>(null);
-  const [confirmDelete, setConfirmDelete] = useState<AlertRule | null>(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
 
   useEffect(() => {
     if (open) {
       setDraft(state);
-      setView('rules');
+      setTab('chart');
       setError(null);
     }
   }, [open]);
 
-  const dirty = JSON.stringify(draft) !== JSON.stringify(state);
+  // Destinations save on their own; keep them current in the draft too.
+  useEffect(() => setDraft((d) => ({ ...d, destinations: state.destinations })), [state.destinations]);
+
+  const dirty = JSON.stringify(draft.rules) !== JSON.stringify(state.rules);
   const close = () => (dirty ? setConfirmDiscard(true) : onClose());
-  const update = (id: string, patch: Partial<AlertRule>) =>
-    setDraft((d) => ({ ...d, rules: d.rules.map((r) => (r.id === id ? { ...r, ...patch } : r)) }));
+
+  const upsert = (instrument: string, patch: Partial<AlertRule>) =>
+    setDraft((d) => {
+      const existing = d.rules.find((r) => r.instrument === instrument);
+      const rules = existing
+        ? d.rules.map((r) => (r === existing ? { ...r, ...patch } : r))
+        : [...d.rules, { ...newRule(instrument, tf.id), ...patch }];
+      return { ...d, rules };
+    });
 
   const onSave = async () => {
     if (draft.rules.some((r) => !hasDestination(r))) return setError('Turn on at least one destination first.');
@@ -77,104 +92,73 @@ export function AlertSheet({ open, onClose, tf, state, save, toast, lastPrice, t
     }
   };
 
-  const remove = async (rule: AlertRule) => {
-    setConfirmDelete(null);
-    const next = { ...state, rules: state.rules.filter((r) => r.id !== rule.id) };
-    setDraft((d) => ({ ...d, rules: d.rules.filter((r) => r.id !== rule.id) }));
-    await save(next);
-    toast('Alert deleted.');
+  const discard = () => {
+    setDraft(state);
+    setError(null);
   };
 
-  const visible = tab === 'chart' ? draft.rules.filter((r) => r.instrument === SYMBOL && r.timeframe === tf.id) : draft.rules;
-
-  const footer =
-    view === 'rules' ? (
-      <View style={s.footer}>
-        {error ? <Text style={s.error} accessibilityLiveRegion="polite">{error}</Text> : null}
-        <View style={s.footerRow}>
-          <Button label="Discard" variant="secondary" onPress={() => setDraft(state)} disabled={!dirty} style={{ flex: 1 }} />
-          <Button label="Save" onPress={onSave} disabled={!dirty} style={{ flex: 1 }} />
-        </View>
-      </View>
-    ) : null;
-
   return (
-    <Sheet open={open} onClose={close} title={`Alert: ${STRATEGY.label} on ${SYMBOL}`} footer={footer} overlay={<Toast msg={toastMsg} />}>
-      {view === 'destinations' ? (
-        <DestinationsView
-          draft={draft}
-          setDraft={setDraft}
-          onBack={() => setView('rules')}
-          state={state}
-          save={save}
-          toast={toast}
-          lastPrice={lastPrice}
-          tf={tf}
-        />
-      ) : (
-        <View style={{ gap: 12 }}>
-          <Segmented value={tab} options={TABS} onChange={setTab} label="Alerts scope" />
-          <Text style={s.manager}>Alert manager</Text>
-          {visible.length === 0 ? (
-            <Text style={field.help}>
-              {tab === 'chart'
-                ? `No alerts yet for ${SYMBOL} ${tf.label}. Create one below, then save.`
-                : 'No alerts yet. Create one on a chart, then save.'}
-            </Text>
-          ) : (
-            visible.map((r) => (
-              <RuleCard
-                key={r.id}
-                rule={r}
-                saved={state.rules.some((x) => x.id === r.id)}
-                destinations={draft.destinations}
-                onChange={(p) => update(r.id, p)}
-                onDelete={() =>
-                  state.rules.some((x) => x.id === r.id)
-                    ? setConfirmDelete(r)
-                    : setDraft((d) => ({ ...d, rules: d.rules.filter((x) => x.id !== r.id) }))
-                }
-                onSetup={() => setView('destinations')}
-              />
-            ))
-          )}
-          {tab === 'chart' ? (
-            <Button
-              label="Create alert"
-              variant={visible.length ? 'secondary' : 'primary'}
-              onPress={() => setDraft((d) => ({ ...d, rules: [...d.rules, newRule(tf)] }))}
-            />
-          ) : null}
-          <Pressable onPress={() => setView('destinations')} accessibilityRole="link" style={s.linkRow}>
-            <Text style={s.link}>Set up where alerts go</Text>
-          </Pressable>
-          <Text style={field.help}>
-            Alerts fire when {STRATEGY.label} prints a BUY or SELL on a closed candle. They run while this app is open.
+    <Sheet
+      open={open}
+      onClose={close}
+      closeButton
+      fullHeight
+      title={`Alert: ${STRATEGY.label} on ${SYMBOL}`}
+      overlay={<Toast msg={toastMsg} />}
+    >
+      <View style={s.stack}>
+        <Tabs value={tab} options={TABS} onChange={setTab} label="Alert manager" />
+        {tab === 'chart' ? (
+          <ThisChart
+            rule={draft.rules.find((r) => r.instrument === SYMBOL)}
+            tf={tf}
+            destinations={draft.destinations}
+            onChange={(p) => upsert(SYMBOL, p)}
+            goTo={setTab}
+          />
+        ) : null}
+        {tab === 'all' ? (
+          <AllAlerts
+            rules={draft.rules}
+            destinations={draft.destinations}
+            onAdd={(instrument) => upsert(instrument, {})}
+            onChange={upsert}
+            onRemove={(id) => setDraft((d) => ({ ...d, rules: d.rules.filter((r) => r.id !== id) }))}
+            onSave={onSave}
+            canSave={dirty}
+            goTo={setTab}
+          />
+        ) : null}
+        {tab === 'destinations' ? (
+          <Destinations state={state} save={save} toast={toast} lastPrice={lastPrice} tf={tf} />
+        ) : null}
+        {tab === 'chart' && dirty ? (
+          <View style={s.saveRow}>
+            <Button label="Save" onPress={onSave} />
+          </View>
+        ) : null}
+        {error ? (
+          <Text style={s.error} accessibilityLiveRegion="polite">
+            {error}
           </Text>
-        </View>
-      )}
-      <Confirm
-        open={!!confirmDelete}
-        title="Delete this alert?"
-        body={
-          confirmDelete
-            ? `This removes the alert for ${confirmDelete.instrument} ${tfById(confirmDelete.timeframe).label}. Your other alerts stay on.`
-            : undefined
-        }
-        confirmLabel="Delete"
-        danger
-        onConfirm={() => confirmDelete && remove(confirmDelete)}
-        onCancel={() => setConfirmDelete(null)}
-      />
+        ) : null}
+        {dirty && tab !== 'destinations' ? (
+          <View style={s.unsaved}>
+            <Text style={s.unsavedText}>You have unsaved changes.</Text>
+            <Pressable onPress={discard} accessibilityRole="button" style={s.discard}>
+              <Text style={s.discardText}>Discard</Text>
+            </Pressable>
+          </View>
+        ) : null}
+      </View>
       <Confirm
         open={confirmDiscard}
         title="Discard unsaved changes?"
         confirmLabel="Discard"
         cancelLabel="Keep editing"
-        danger
         onConfirm={() => {
           setConfirmDiscard(false);
-          setDraft(state);
+          discard();
           onClose();
         }}
         onCancel={() => setConfirmDiscard(false)}
@@ -183,81 +167,172 @@ export function AlertSheet({ open, onClose, tf, state, save, toast, lastPrice, t
   );
 }
 
-function RuleCard({ rule, saved, destinations, onChange, onDelete, onSetup }: {
-  rule: AlertRule; saved: boolean; destinations: AlertState['destinations'];
-  onChange: (p: Partial<AlertRule>) => void; onDelete: () => void; onSetup: () => void;
+type Dest = AlertState['destinations'];
+
+function SendTo({ rule, destinations, onChange, goTo, small }: {
+  rule: AlertRule | undefined; destinations: Dest; onChange: (p: Partial<AlertRule>) => void; goTo: (t: Tab) => void; small?: boolean;
 }) {
   const needs = (url: string, key: 'discordEnabled' | 'webhookEnabled') => () =>
-    url ? onChange({ [key]: !rule[key] }) : onSetup();
-  return (
-    <View style={field.card}>
-      <View style={s.ruleHead}>
-        <Text style={s.ruleTitle}>{rule.instrument}</Text>
-        <View style={s.chip}>
-          <Text style={s.chipText}>{tfById(rule.timeframe).label}</Text>
-        </View>
-        {!saved ? <Text style={s.unsaved}>Unsaved</Text> : null}
-        <View style={{ flex: 1 }} />
-        <Pressable onPress={onDelete} accessibilityRole="button" accessibilityLabel={`Delete alert ${rule.instrument} ${tfById(rule.timeframe).label}`} style={s.iconBtn}>
-          <Trash2 size={16} color={colors.muted} />
-        </Pressable>
-      </View>
-      <View>
-        <Text style={field.label}>Strategy</Text>
-        <View style={[field.input, s.select]} accessibilityLabel={`Strategy: ${STRATEGY.label}`}>
-          <Text style={s.selectText}>{STRATEGY.label}</Text>
-          <ChevronDown size={16} color={colors.muted} />
-        </View>
-      </View>
-      <View>
-        <Text style={field.label}>Side</Text>
-        <Segmented<SideFilter> value={rule.side} options={SIDE_OPTIONS} onChange={(side) => onChange({ side })} label="Side" />
-      </View>
-      <View>
-        <Text style={field.label}>Send to</Text>
-        <View style={s.toggles}>
-          <Toggle label="Push" on={rule.pushEnabled} onPress={() => onChange({ pushEnabled: !rule.pushEnabled })} />
-          <Toggle label="Discord" on={rule.discordEnabled} onPress={needs(destinations.discordUrl, 'discordEnabled')} disabled={!destinations.discordUrl} />
-          <Toggle label="Webhook" on={rule.webhookEnabled} onPress={needs(destinations.webhookUrl, 'webhookEnabled')} disabled={!destinations.webhookUrl} />
-        </View>
-      </View>
+    url ? onChange({ [key]: !rule?.[key] }) : goTo('destinations');
+  const row = (
+    <View style={s.toggles}>
+      <Toggle label="Push" on={!!rule?.pushEnabled} onPress={() => onChange({ pushEnabled: !rule?.pushEnabled })} />
+      <Toggle label="Discord" on={!!rule?.discordEnabled} onPress={needs(destinations.discordUrl, 'discordEnabled')} disabled={!destinations.discordUrl} />
+      <Toggle label="Webhook" on={!!rule?.webhookEnabled} onPress={needs(destinations.webhookUrl, 'webhookEnabled')} disabled={!destinations.webhookUrl} />
     </View>
+  );
+  if (small) return row;
+  return (
+    <Field label="Send to">
+      <View style={{ gap: 10 }}>
+        {row}
+        {!destinations.discordUrl && !destinations.webhookUrl ? <Link label="Set up where alerts go" onPress={() => goTo('destinations')} /> : null}
+      </View>
+    </Field>
   );
 }
 
-function DestinationsView({ draft, setDraft, onBack, state, save, toast, lastPrice, tf }: {
-  draft: AlertState; setDraft: (f: (d: AlertState) => AlertState) => void; onBack: () => void;
+function ThisChart({ rule, tf, destinations, onChange, goTo }: {
+  rule: AlertRule | undefined; tf: Timeframe; destinations: Dest; onChange: (p: Partial<AlertRule>) => void; goTo: (t: Tab) => void;
+}) {
+  return (
+    <>
+      <Field label="Timeframe">
+        <Select value={rule?.timeframe ?? tf.id} options={TF_OPTIONS} onChange={(timeframe) => onChange({ timeframe })} label="Timeframe" />
+      </Field>
+      <Field label="Signals">
+        <Tabs<SideFilter> value={rule?.side ?? 'both'} options={SIDE_OPTIONS} onChange={(side) => onChange({ side })} label="Signals" />
+      </Field>
+      <SendTo rule={rule} destinations={destinations} onChange={onChange} goTo={goTo} />
+      <Link label="Manage alerts" onPress={() => goTo('all')} center />
+    </>
+  );
+}
+
+function AllAlerts({ rules, destinations, onAdd, onChange, onRemove, onSave, canSave, goTo }: {
+  rules: AlertRule[]; destinations: Dest; onAdd: (instrument: string) => void;
+  onChange: (instrument: string, p: Partial<AlertRule>) => void; onRemove: (id: string) => void;
+  onSave: () => void; canSave: boolean; goTo: (t: Tab) => void;
+}) {
+  const [query, setQuery] = useState('');
+  const q = query.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const results = q ? INSTRUMENTS.filter((i) => i.symbol.replace('/', '').includes(q)) : [];
+  return (
+    <>
+      <Field label="Add instrument">
+        <View style={s.search}>
+          <Search size={14} color={colors.muted} />
+          <TextInput
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Type a symbol, e.g. BTC"
+            placeholderTextColor={colors.muted}
+            autoCapitalize="characters"
+            autoCorrect={false}
+            style={s.searchInput}
+            accessibilityLabel="Add instrument"
+          />
+        </View>
+      </Field>
+      {results.length ? (
+        <View style={s.results}>
+          {results.map((i) => (
+            <Pressable
+              key={i.symbol}
+              onPress={() => {
+                onAdd(i.symbol);
+                setQuery('');
+              }}
+              accessibilityRole="button"
+              style={s.result}
+            >
+              <View style={s.logo}>
+                <BtcLogo size={24} />
+              </View>
+              <Text style={s.resultSymbol}>{i.symbol}</Text>
+              <Text style={s.resultType}>{i.type}</Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
+      {rules.length === 0 ? (
+        <Text style={s.help}>No alerts yet. Add an instrument above, then save.</Text>
+      ) : (
+        rules.map((r) => (
+          <View key={r.id} style={s.card}>
+            <View style={s.cardHead}>
+              <View style={s.logo}>
+                <BtcLogo size={24} />
+              </View>
+              <Text style={s.cardSymbol}>{r.instrument}</Text>
+              <View style={{ flex: 1 }} />
+              <Pressable onPress={() => onRemove(r.id)} accessibilityRole="button" accessibilityLabel={`Remove ${r.instrument}`} style={s.remove}>
+                <Text style={s.removeText}>Remove</Text>
+              </Pressable>
+            </View>
+            <Field label="Timeframe" small>
+              <Select size="sm" value={r.timeframe} options={TF_OPTIONS} onChange={(timeframe) => onChange(r.instrument, { timeframe })} label="Timeframe" />
+            </Field>
+            <Field label="Strategy" small>
+              <Select size="sm" value={r.strategyId} options={STRATEGY_OPTIONS} onChange={(strategyId) => onChange(r.instrument, { strategyId })} label="Strategy" />
+            </Field>
+            <Field label="Side" small>
+              <Select<SideFilter> size="sm" value={r.side} options={SIDE_OPTIONS} onChange={(side) => onChange(r.instrument, { side })} label="Side" />
+            </Field>
+            <SendTo rule={r} destinations={destinations} onChange={(p) => onChange(r.instrument, p)} goTo={goTo} small />
+          </View>
+        ))
+      )}
+      <View style={s.footRow}>
+        <Text style={s.count}>
+          {rules.length} / {MAX_INSTRUMENTS} instruments
+        </Text>
+        <Button label="Save" onPress={onSave} disabled={!canSave} />
+      </View>
+    </>
+  );
+}
+
+function Destinations({ state, save, toast, lastPrice, tf }: {
   state: AlertState; save: (s: AlertState) => Promise<void>; toast: (m: string) => void; lastPrice: number | null; tf: Timeframe;
 }) {
-  const [push, setPush] = useState<'granted' | 'denied' | 'undetermined'>('undetermined');
-  const [discord, setDiscord] = useState(draft.destinations.discordUrl);
-  const [hook, setHook] = useState(draft.destinations.webhookUrl);
+  const [push, setPush] = useState<string>('undetermined');
+  const [type, setType] = useState<'discord' | 'webhook'>('discord');
+  const [url, setUrl] = useState('');
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
   useEffect(() => {
-    Notifications.getPermissionsAsync().then((p) => setPush(p.status as typeof push));
+    Notifications.getPermissionsAsync().then((p) => setPush(p.status));
   }, []);
 
-  const store = async (key: 'discordUrl' | 'webhookUrl', value: string) => {
-    if (value && !isHttps(value)) return setMsg('Use an https:// URL.');
-    const destinations = { ...draft.destinations, [key]: value.trim() };
-    const off = key === 'discordUrl' ? { discordEnabled: false } : { webhookEnabled: false };
-    const fix = (rules: AlertRule[]) => (value ? rules : rules.map((r) => ({ ...r, ...off })));
-    setDraft((d) => ({ ...d, destinations, rules: fix(d.rules) }));
-    await save({ ...state, destinations, rules: fix(state.rules) });
+  const key = (t: 'discord' | 'webhook') => (t === 'discord' ? 'discordUrl' : 'webhookUrl');
+  const off = (t: 'discord' | 'webhook') => (t === 'discord' ? { discordEnabled: false } : { webhookEnabled: false });
+
+  const add = async () => {
+    if (!isHttps(url)) return setMsg('Use an https:// URL.');
+    await save({ ...state, destinations: { ...state.destinations, [key(type)]: url.trim() } });
+    setUrl('');
     setMsg(null);
-    toast(value ? 'Destination saved.' : 'Destination removed.');
+    toast('Destination added.');
   };
 
-  const test = async (kind: 'discord' | 'webhook') => {
-    const url = kind === 'discord' ? discord : hook;
-    if (!isHttps(url)) return setMsg('Use an https:// URL.');
-    const rule = { ...newRule(tf), id: 'test' };
-    const sig: Signal = { timestamp: Date.now(), side: 'buy', price: lastPrice ?? 0 };
-    setBusy(kind);
+  const remove = async (t: 'discord' | 'webhook') => {
+    await save({
+      rules: state.rules.map((r) => ({ ...r, ...off(t) })),
+      destinations: { ...state.destinations, [key(t)]: '' },
+    });
+    toast('Destination removed.');
+  };
+
+  const test = async (t: 'discord' | 'webhook') => {
+    const target = state.destinations[key(t)];
+    const rule = { ...newRule(SYMBOL, tf.id), id: 'test' };
+    const price = lastPrice ?? 0;
+    const sig: Signal = { timestamp: Date.now(), side: 'buy', price, tp: price * 1.01, sl: price * 0.99 };
+    setBusy(t);
     try {
-      await (kind === 'discord' ? sendDiscord(url, rule, sig, 'test') : sendWebhook(url, rule, sig, 'test'));
+      await (t === 'discord' ? sendDiscord(target, rule, sig, 'test') : sendWebhook(target, rule, sig, 'test'));
       setMsg('Test sent. Check your channel.');
     } catch (e) {
       setMsg(`Test failed: ${String((e as Error).message ?? e)}.`);
@@ -266,93 +341,162 @@ function DestinationsView({ draft, setDraft, onBack, state, save, toast, lastPri
     }
   };
 
+  const list = (['discord', 'webhook'] as const).filter((t) => state.destinations[key(t)]);
+
   return (
-    <View style={{ gap: 12 }}>
-      <Pressable onPress={onBack} accessibilityRole="button" style={s.back}>
-        <ChevronLeft size={16} color={colors.muted2} />
-        <Text style={s.backText}>Alert manager</Text>
-      </Pressable>
-
-      <SectionLabel first>Push notifications</SectionLabel>
-      <View style={field.card}>
-        <Text style={field.help}>
-          {push === 'granted' ? 'Alerts show on this phone, confirmed.' : 'Alerts show on this phone once you allow notifications.'}
+    <View style={s.destCard}>
+      <View style={{ gap: 4 }}>
+        <Text style={s.h2} accessibilityRole="header">
+          Discord and webhook destinations
         </Text>
-        {push !== 'granted' ? (
-          <Button
-            label="Allow notifications"
-            onPress={async () => setPush((await ensurePushPermission()) ? 'granted' : 'denied')}
-          />
-        ) : null}
+        <Text style={s.p}>
+          Every matching signal posts here with no daily cap. Add a destination below, then turn on Discord or Webhook per rule above.
+        </Text>
       </View>
 
-      <SectionLabel>Destinations</SectionLabel>
-      <Text style={field.help}>
-        Every matching signal posts here with no daily cap. Add a destination below, then turn on Discord or Webhook per rule.
-      </Text>
+      <View style={s.inner}>
+        <View style={s.innerHead}>
+          <Text style={s.innerTitle}>Push</Text>
+          <InfoDot />
+        </View>
+        <Text style={s.p}>
+          {push === 'granted' ? 'Alerts arrive as notifications on this phone.' : 'Allow notifications to get alerts on this phone.'}
+        </Text>
+        <Button
+          label={push === 'granted' ? 'Notifications allowed' : 'Allow notifications'}
+          variant="light"
+          disabled={push === 'granted'}
+          onPress={async () => setPush((await ensurePushPermission()) ? 'granted' : 'denied')}
+          style={{ alignSelf: 'flex-start' }}
+        />
+      </View>
 
-      <View style={field.card}>
-        <Text style={field.label}>Discord webhook URL</Text>
+      <Field label="Type">
+        <Select
+          size="lg"
+          value={type}
+          options={[
+            { value: 'discord', label: 'Discord webhook' },
+            { value: 'webhook', label: 'Custom webhook' },
+          ]}
+          onChange={setType}
+          label="Type"
+        />
+      </Field>
+      <Field label={type === 'discord' ? 'Discord webhook URL' : 'HTTPS webhook URL'} extra={<InfoDot />}>
         <TextInput
-          value={discord}
-          onChangeText={setDiscord}
-          placeholder="https://discord.com/api/webhooks/…"
+          value={url}
+          onChangeText={setUrl}
+          placeholder={type === 'discord' ? 'https://discord.com/api/webhooks/...' : 'https://example.com/hooks/gainzalgo'}
           placeholderTextColor={colors.muted}
           autoCapitalize="none"
           autoCorrect={false}
           keyboardType="url"
-          style={field.input}
+          style={s.input}
         />
-        <Text style={field.help}>
-          Open channel settings, then Integrations. Choose Webhooks, then New Webhook. Pick the channel, then Copy Webhook URL.
-          Paste it here and save, then use Send test.
+      </Field>
+      <Button label="Add" icon={Plug} size="lg" onPress={add} disabled={!isHttps(url)} />
+      {list.length === 0 ? (
+        <Text style={s.help}>No destinations yet. Discord and webhook alerts need one before they can send.</Text>
+      ) : (
+        list.map((t) => (
+          <View key={t} style={s.destRow}>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={s.destType}>{t === 'discord' ? 'Discord webhook' : 'Custom webhook'}</Text>
+              <Text style={s.destUrl} numberOfLines={1}>
+                {state.destinations[key(t)]}
+              </Text>
+            </View>
+            <Pressable onPress={() => test(t)} disabled={busy !== null} accessibilityRole="button" style={s.remove}>
+              <Text style={s.removeText}>{busy === t ? 'Sending…' : 'Send test'}</Text>
+            </Pressable>
+            <Pressable onPress={() => remove(t)} accessibilityRole="button" style={s.remove}>
+              <Text style={s.removeText}>Remove</Text>
+            </Pressable>
+          </View>
+        ))
+      )}
+      {msg ? (
+        <Text style={s.p} accessibilityLiveRegion="polite">
+          {msg}
         </Text>
-        <View style={s.footerRow}>
-          <Button label="Send test" variant="secondary" onPress={() => test('discord')} disabled={!discord || busy !== null} style={{ flex: 1 }} />
-          <Button label={discord ? 'Save' : 'Remove'} onPress={() => store('discordUrl', discord)} disabled={discord === state.destinations.discordUrl} style={{ flex: 1 }} />
-        </View>
-      </View>
-
-      <View style={field.card}>
-        <Text style={field.label}>HTTPS webhook URL</Text>
-        <TextInput
-          value={hook}
-          onChangeText={setHook}
-          placeholder="https://example.com/hooks/gainzalgo"
-          placeholderTextColor={colors.muted}
-          autoCapitalize="none"
-          autoCorrect={false}
-          keyboardType="url"
-          style={field.input}
-        />
-        <Text style={field.help}>Each signal is POSTed as JSON: event, instrument, timeframe, side, price, tp, sl, time, created_at.</Text>
-        <View style={s.footerRow}>
-          <Button label="Send test" variant="secondary" onPress={() => test('webhook')} disabled={!hook || busy !== null} style={{ flex: 1 }} />
-          <Button label={hook ? 'Save' : 'Remove'} onPress={() => store('webhookUrl', hook)} disabled={hook === state.destinations.webhookUrl} style={{ flex: 1 }} />
-        </View>
-      </View>
-      {msg ? <Text style={s.info} accessibilityLiveRegion="polite">{msg}</Text> : null}
+      ) : null}
     </View>
   );
 }
 
+function InfoDot() {
+  return (
+    <View style={s.info} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Info size={12} color="#5df36a" />
+    </View>
+  );
+}
+
+const GRAY = '#8f8f8f';
+
 const s = StyleSheet.create({
-  manager: { color: colors.text, fontFamily: font.semibold, fontSize: 14, lineHeight: 20, paddingHorizontal: 4 },
-  ruleHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  ruleTitle: { color: colors.text, fontFamily: font.semibold, fontSize: 15, letterSpacing: -0.2 },
-  chip: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8, backgroundColor: alpha(colors.accent, 0.15) },
-  chipText: { color: colors.accent, fontFamily: font.medium, fontSize: 12 },
-  unsaved: { color: colors.muted, fontFamily: font.regular, fontSize: 11 },
-  iconBtn: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  select: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  selectText: { color: colors.text, fontFamily: font.regular, fontSize: 14 },
-  toggles: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  linkRow: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start', paddingHorizontal: 4 },
-  link: { color: colors.accent, fontFamily: font.medium, fontSize: 14, textDecorationLine: 'underline' },
-  footer: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 12, gap: 8, borderTopWidth: 1, borderTopColor: colors.border },
-  footerRow: { flexDirection: 'row', gap: 8 },
+  stack: { gap: 12 },
+  toggles: { flexDirection: 'row', gap: 6 },
+  help: { color: colors.muted, fontFamily: font.regular, fontSize: 12, lineHeight: 16 },
   error: { color: colors.down, fontFamily: font.medium, fontSize: 12 },
-  info: { color: colors.muted2, fontFamily: font.medium, fontSize: 12, paddingHorizontal: 4 },
-  back: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 36, alignSelf: 'flex-start' },
-  backText: { color: colors.muted2, fontFamily: font.medium, fontSize: 13 },
+  saveRow: { alignItems: 'flex-end' },
+  unsaved: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.bg,
+  },
+  unsavedText: { flex: 1, color: colors.text, fontFamily: font.medium, fontSize: 11 },
+  discard: { paddingHorizontal: 8, paddingVertical: 4 },
+  discardText: { color: colors.muted, fontFamily: font.semibold, fontSize: 11 },
+  search: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.bg,
+  },
+  searchInput: { flex: 1, height: 44, color: colors.text, fontFamily: font.regular, fontSize: 16 },
+  results: { borderRadius: 12, borderWidth: 1, borderColor: colors.border, overflow: 'hidden' },
+  result: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 40, paddingHorizontal: 10 },
+  resultSymbol: { flex: 1, color: colors.text, fontFamily: font.medium, fontSize: 12 },
+  resultType: { color: colors.muted, fontFamily: font.regular, fontSize: 11 },
+  logo: { width: 24, height: 24, borderRadius: 12, overflow: 'hidden', backgroundColor: colors.bg },
+  card: { gap: 8, padding: 10, borderRadius: 12, borderWidth: 1, borderColor: colors.border },
+  cardHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  cardSymbol: { color: colors.text, fontFamily: font.semibold, fontSize: 12 },
+  remove: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 4 },
+  removeText: { color: colors.muted, fontFamily: font.semibold, fontSize: 11 },
+  footRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  count: { color: colors.muted, fontFamily: font.regular, fontSize: 11 },
+  destCard: { gap: 16, padding: 16, borderRadius: 16, borderWidth: 1, borderColor: '#24252b', backgroundColor: 'rgba(28,28,34,0.4)' },
+  h2: { color: '#ffffff', fontFamily: font.semibold, fontSize: 14, lineHeight: 20 },
+  p: { color: GRAY, fontFamily: font.regular, fontSize: 12, lineHeight: 16 },
+  inner: { gap: 12, padding: 16, borderRadius: 16, borderWidth: 1, borderColor: '#24252b', backgroundColor: alpha(colors.bg, 0.6) },
+  innerHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  innerTitle: { color: colors.text, fontFamily: font.semibold, fontSize: 14, lineHeight: 20 },
+  info: { width: 20, height: 20, borderRadius: 10, borderWidth: 1, borderColor: '#24252b', alignItems: 'center', justifyContent: 'center' },
+  input: {
+    height: 44,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#60616b',
+    backgroundColor: '#0b0c10',
+    color: colors.text,
+    fontFamily: font.medium,
+    fontSize: 16,
+    paddingHorizontal: 12,
+  },
+  destRow: { flexDirection: 'row', alignItems: 'center', gap: 4, padding: 10, borderRadius: 12, borderWidth: 1, borderColor: colors.border },
+  destType: { color: colors.text, fontFamily: font.semibold, fontSize: 12 },
+  destUrl: { color: colors.muted, fontFamily: font.regular, fontSize: 11 },
 });

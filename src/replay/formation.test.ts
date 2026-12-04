@@ -11,6 +11,7 @@ import {
   syntheticFrames,
 } from './formation.ts';
 import { TIMEFRAMES, applyTick, barStart, resample, tfById } from '../data/timeframes.ts';
+import { alertTfLabel } from '../alerts/types.ts';
 
 const bar = { timestamp: Date.UTC(2026, 11, 4, 10), open: 100, high: 110, low: 95, close: 105 };
 
@@ -71,4 +72,8 @@ test('timeframe math: bar starts, resampling, live ticks', () => {
   assert.equal(applyTick(bars, 5, Date.UTC(2026, 11, 4, 10, 30, 1), tfById('15'))?.open, 5);
   assert.equal(bars.length, 2);
   assert.equal(applyTick(bars, 9, t, tfById('15')), null, 'late tick for a closed bar is ignored');
+});
+
+test('alert manager timeframe labels', () => {
+  assert.deepEqual(['1', '60', '1D', '1W', '1M', '12M'].map((id) => alertTfLabel(tfById(id))), ['1m', '1h', '1d', '1w', '1mo', '12mo']);
 });

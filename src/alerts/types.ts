@@ -1,3 +1,5 @@
+import type { Timeframe } from '../data/timeframes.ts';
+
 export type SideFilter = 'both' | 'buy' | 'sell';
 
 export const SIDE_OPTIONS: { value: SideFilter; label: string }[] = [
@@ -26,3 +28,7 @@ export const EMPTY_STATE: AlertState = { rules: [], destinations: { discordUrl: 
 export const hasDestination = (r: AlertRule) => r.pushEnabled || r.discordEnabled || r.webhookEnabled;
 
 export const sideMatches = (filter: SideFilter, side: 'buy' | 'sell') => filter === 'both' || filter === side;
+
+// The alert manager writes timeframes in lower case: 1m … 4h, 1d, 1w, 1mo … 12mo.
+export const alertTfLabel = (tf: Timeframe) =>
+  tf.period.type === 'month' ? `${tf.period.span}mo` : tf.label.toLowerCase();

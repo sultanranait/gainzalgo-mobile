@@ -29,7 +29,7 @@ export function formatTime(ms: number) {
 
 type Event = 'signal.created' | 'test';
 
-// Same field names as the site's default webhook JSON. TP/SL are null: the demo strategy sets none.
+// Same field names as the site's default webhook JSON.
 export function payload(rule: AlertRule, signal: Signal, event: Event = 'signal.created') {
   return {
     event,
@@ -39,8 +39,8 @@ export function payload(rule: AlertRule, signal: Signal, event: Event = 'signal.
     timeframe: tfById(rule.timeframe).label,
     side: signal.side,
     price: signal.price,
-    tp: null,
-    sl: null,
+    tp: +signal.tp.toFixed(2),
+    sl: +signal.sl.toFixed(2),
     strategy: STRATEGY.label,
     strategy_id: rule.strategyId,
     time: formatTime(signal.timestamp),
@@ -50,7 +50,8 @@ export function payload(rule: AlertRule, signal: Signal, event: Event = 'signal.
 }
 
 const title = (rule: AlertRule, s: Signal) => `${s.side.toUpperCase()} ${rule.instrument} ${tfById(rule.timeframe).label}`;
-const body = (s: Signal) => `${STRATEGY.label} at ${s.price.toFixed(2)} · ${formatTime(s.timestamp)}`;
+const body = (s: Signal) =>
+  `${STRATEGY.label} at ${s.price.toFixed(2)} · TP ${s.tp.toFixed(2)} · SL ${s.sl.toFixed(2)} · ${formatTime(s.timestamp)}`;
 
 async function post(url: string, json: unknown) {
   const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(json) });

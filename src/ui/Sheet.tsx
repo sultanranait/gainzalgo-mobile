@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Animated, Dimensions, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { X } from 'lucide-react-native';
 import { colors, font } from '../theme';
 
 const SCREEN_H = Dimensions.get('window').height;
@@ -14,10 +15,12 @@ type Props = {
   scroll?: boolean;
   overlay?: ReactNode; // drawn above the sheet inside its modal, e.g. a toast
   onClosed?: () => void; // after the modal is fully gone; safe to present another one
+  closeButton?: boolean; // the alert drawer has an X under its title
+  fullHeight?: boolean; // keep one height while the content changes (tabs)
 };
 
 // Bottom drawer in the site's style: green-edged top, drag handle, centered title, drag down to close.
-export function Sheet({ open, onClose, title, children, footer, scroll = true, overlay, onClosed }: Props) {
+export function Sheet({ open, onClose, title, children, footer, scroll = true, overlay, onClosed, closeButton, fullHeight }: Props) {
   const insets = useSafeAreaInsets();
   const [mounted, setMounted] = useState(open);
   const y = useRef(new Animated.Value(SCREEN_H)).current;
@@ -60,7 +63,11 @@ export function Sheet({ open, onClose, title, children, footer, scroll = true, o
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
       </Animated.View>
       <Animated.View
-        style={[s.sheet, { maxHeight: SCREEN_H - Math.max(96, insets.top + 40), transform: [{ translateY: y }] }]}
+        style={[
+          s.sheet,
+          { [fullHeight ? 'height' : 'maxHeight']: SCREEN_H - Math.max(fullHeight ? 87 : 96, insets.top + 40) },
+          { transform: [{ translateY: y }] },
+        ]}
         accessibilityViewIsModal
       >
         <View {...drag.panHandlers}>
@@ -70,6 +77,11 @@ export function Sheet({ open, onClose, title, children, footer, scroll = true, o
               {title}
             </Text>
           </View>
+          {closeButton ? (
+            <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close alert popup" hitSlop={12} style={s.close}>
+              <X size={16} color={colors.muted} />
+            </Pressable>
+          ) : null}
         </View>
         <Body
           style={s.body}
@@ -108,6 +120,7 @@ const s = StyleSheet.create({
   header: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 4, alignItems: 'center' },
   title: { color: '#ffffff', fontFamily: font.semibold, fontSize: 16, lineHeight: 24, letterSpacing: -0.4 },
   body: { paddingHorizontal: 16 },
+  close: { alignSelf: 'flex-end', marginRight: 16, marginBottom: 12, width: 20, height: 20, alignItems: 'center', justifyContent: 'center' },
 });
 
 // Shared pieces for sheet content.

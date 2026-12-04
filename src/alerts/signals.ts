@@ -52,3 +52,9 @@ export function computeSignals(bars: Bar[]): Signal[] {
   }
   return out;
 }
+
+// The signal printed by the candle that just closed, if any. `closed` holds closed candles only.
+export function signalOnClose(closed: Bar[]): Signal | null {
+  const last = computeSignals(closed).at(-1);
+  return last && last.timestamp === closed[closed.length - 1]?.timestamp ? last : null;
+}

@@ -3,7 +3,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { applyTick, resample, tfById, type Bar } from '../data/timeframes';
 import { fetchBars } from '../data/twelvedata';
 import { onPrice } from '../data/priceFeed';
-import { computeSignals, type Signal } from './signals';
+import { signalOnClose, type Signal } from './signals';
 import { deliver } from './deliver';
 import { EMPTY_STATE, sideMatches, type AlertRule, type AlertState } from './types';
 
@@ -55,9 +55,8 @@ export function useAlerts(onFired: (f: Fired) => void) {
         const changed = applyTick(bars, price, ts, tfById(id));
         if (!changed || changed.timestamp === before) return;
         // A new bar opened, so the one before it just closed: check it for a signal.
-        const closed = bars.slice(0, -1);
-        const last = computeSignals(closed).at(-1);
-        if (!last || last.timestamp !== closed[closed.length - 1]?.timestamp) return;
+        const last = signalOnClose(bars.slice(0, -1));
+        if (!last) return;
         stateRef.current.rules
           .filter((r) => r.timeframe === id && sideMatches(r.side, last.side))
           .forEach((rule) => {

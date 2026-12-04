@@ -1,7 +1,7 @@
 /// <reference types="node" />
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { computeSignals } from './signals.ts';
+import { computeSignals, signalOnClose } from './signals.ts';
 import { sideMatches } from './types.ts';
 
 const series = (closes: number[]) =>
@@ -26,4 +26,15 @@ test('side filter', () => {
   assert.ok(sideMatches('both', 'sell'));
   assert.ok(sideMatches('buy', 'buy'));
   assert.ok(!sideMatches('buy', 'sell'));
+});
+
+test('an alert fires only for a signal on the candle that just closed', () => {
+  const down = Array.from({ length: 40 }, (_, i) => 100 - i);
+  const up = Array.from({ length: 30 }, (_, i) => 61 + i * 2);
+  const bars = series([...down, ...up]);
+  const buyAt = computeSignals(bars)[0].timestamp;
+  const idx = bars.findIndex((b) => b.timestamp === buyAt);
+  assert.equal(signalOnClose(bars.slice(0, idx + 1))?.side, 'buy', 'fires when the BUY candle closes');
+  assert.equal(signalOnClose(bars.slice(0, idx + 2)), null, 'does not fire again on the next close');
+  assert.equal(signalOnClose(bars.slice(0, idx)), null, 'nothing before the cross');
 });

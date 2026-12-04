@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Animated, Dimensions, Modal, PanResponder, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Animated, Dimensions, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, font } from '../theme';
 
@@ -12,10 +12,12 @@ type Props = {
   children: ReactNode;
   footer?: ReactNode;
   scroll?: boolean;
+  overlay?: ReactNode; // drawn above the sheet inside its modal, e.g. a toast
+  onClosed?: () => void; // after the modal is fully gone; safe to present another one
 };
 
 // Bottom drawer in the site's style: green-edged top, drag handle, centered title, drag down to close.
-export function Sheet({ open, onClose, title, children, footer, scroll = true }: Props) {
+export function Sheet({ open, onClose, title, children, footer, scroll = true, overlay, onClosed }: Props) {
   const insets = useSafeAreaInsets();
   const [mounted, setMounted] = useState(open);
   const y = useRef(new Animated.Value(SCREEN_H)).current;
@@ -32,7 +34,10 @@ export function Sheet({ open, onClose, title, children, footer, scroll = true }:
       Animated.parallel([
         Animated.timing(y, { toValue: SCREEN_H, duration: 220, useNativeDriver: true }),
         Animated.timing(fade, { toValue: 0, duration: 200, useNativeDriver: true }),
-      ]).start(() => setMounted(false));
+      ]).start(() => {
+        setMounted(false);
+        if (Platform.OS !== 'ios') onClosed?.(); // iOS reports through Modal.onDismiss
+      });
     }
   }, [open]);
 
@@ -47,11 +52,10 @@ export function Sheet({ open, onClose, title, children, footer, scroll = true }:
     }),
   ).current;
 
-  if (!mounted) return null;
   const Body = scroll ? ScrollView : View;
 
   return (
-    <Modal transparent visible animationType="none" onRequestClose={onClose} statusBarTranslucent>
+    <Modal transparent visible={mounted} animationType="none" onRequestClose={onClose} onDismiss={onClosed} statusBarTranslucent>
       <Animated.View style={[StyleSheet.absoluteFill, s.overlay, { opacity: fade }]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
       </Animated.View>
@@ -76,6 +80,7 @@ export function Sheet({ open, onClose, title, children, footer, scroll = true }:
         </Body>
         {footer ? <View style={{ paddingBottom: insets.bottom }}>{footer}</View> : null}
       </Animated.View>
+      {overlay}
     </Modal>
   );
 }

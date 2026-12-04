@@ -13,6 +13,10 @@ import { Header } from './src/ui/Header';
 import { Legend } from './src/ui/Legend';
 import { ReplayBar } from './src/ui/ReplayBar';
 import { ReplayToast } from './src/ui/ReplayToast';
+import { AlertSheet } from './src/ui/AlertSheet';
+import { Toast, useToast } from './src/ui/Toast';
+import { computeSignals } from './src/alerts/signals';
+import { useAlerts } from './src/alerts/useAlerts';
 import { colors, font } from './src/theme';
 
 export default function App() {
@@ -32,12 +36,36 @@ function ChartScreen() {
   const chartReady = useRef(false);
   const [cross, setCross] = useState<Bar | null>(null);
   const [optionsOpen, setOptionsOpen] = useState(false);
+  const [alertsOpen, setAlertsOpen] = useState(false);
+  const afterOptions = useRef<(() => void) | null>(null);
+  const toast = useToast();
+  const alerts = useAlerts(({ rule, signal, errors }) =>
+    toast.show(
+      errors.length
+        ? `Alert ${signal.side.toUpperCase()} ${rule.instrument} sent with errors: ${errors.join('; ')}`
+        : `Alert: ${signal.side.toUpperCase()} ${rule.instrument} ${tfById(rule.timeframe).label} at ${signal.price.toFixed(2)}`,
+    ),
+  );
+  const lastBarTs = useRef(0);
+  // Signals are drawn for closed candles only, the same ones the alert engine evaluates.
+  const pushSignals = (bars: Bar[]) => chart.current?.setSignals(computeSignals(bars.slice(0, -1)));
 
   const replayRef = useRef<ReturnType<typeof useReplay> | null>(null);
   const live = () => replayRef.current?.mode === 'idle';
   const market = useMarket(tf, {
-    onBars: (b) => chartReady.current && live() && chart.current?.setBars(b, { tf }),
-    onBar: (b) => live() && chart.current?.updateBar(b),
+    onBars: (b) => {
+      lastBarTs.current = b[b.length - 1]?.timestamp ?? 0;
+      if (!chartReady.current) return;
+      if (live()) chart.current?.setBars(b, { tf });
+      pushSignals(b);
+    },
+    onBar: (b) => {
+      if (live()) chart.current?.updateBar(b);
+      if (b.timestamp !== lastBarTs.current) {
+        lastBarTs.current = b.timestamp;
+        pushSignals(market.bars.current);
+      }
+    },
   });
   const replay = useReplay(chart, market.bars, tf);
   replayRef.current = replay;
@@ -68,7 +96,10 @@ function ChartScreen() {
             timeframe={tf}
             onReady={() => {
               chartReady.current = true;
-              if (market.bars.current.length) chart.current?.setBars(market.bars.current, { tf });
+              if (market.bars.current.length) {
+                chart.current?.setBars(market.bars.current, { tf });
+                pushSignals(market.bars.current);
+              }
             }}
             onCrosshair={setCross}
             onPick={replay.pick}
@@ -85,14 +116,33 @@ function ChartScreen() {
       <ChartOptionsSheet
         open={optionsOpen}
         onClose={() => setOptionsOpen(false)}
+        onClosed={() => {
+          afterOptions.current?.();
+          afterOptions.current = null;
+        }}
         tf={tf}
         onTimeframe={changeTimeframe}
-        onAddAlert={() => setOptionsOpen(false)}
+        onAddAlert={() => {
+          // iOS can't present a modal while another is still dismissing; open once options is gone.
+          afterOptions.current = () => setAlertsOpen(true);
+          setOptionsOpen(false);
+        }}
         onReplay={() => {
           setOptionsOpen(false);
           replay.begin();
         }}
       />
+      <AlertSheet
+        open={alertsOpen}
+        onClose={() => setAlertsOpen(false)}
+        tf={tf}
+        state={alerts.state}
+        save={alerts.save}
+        toast={toast.show}
+        lastPrice={market.last?.close ?? null}
+        toastMsg={toast.msg}
+      />
+      <Toast msg={toast.msg} />
     </SafeAreaView>
   );
 }

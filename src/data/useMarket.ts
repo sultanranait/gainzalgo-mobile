@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { applyTick, resample, type Bar, type Timeframe } from './timeframes';
-import { fetchBars, streamPrices, type PriceStatus } from './twelvedata';
+import { fetchBars, type PriceStatus } from './twelvedata';
+import { onPrice as listenPrices, onStatus } from './priceFeed';
 
 const VISIBLE_BARS = 500;
 
@@ -31,7 +32,8 @@ export function useMarket(tf: Timeframe, listener: Listener) {
       setLast(bar);
       live.current.onBar(bar);
     };
-    const stop = streamPrices(onPrice, setStatus);
+    const stopPrices = listenPrices(onPrice);
+    const stopStatus = onStatus(setStatus);
 
     fetchBars(tf.source, VISIBLE_BARS * tf.factor, { signal: ctrl.signal })
       .then((src) => {
@@ -48,7 +50,8 @@ export function useMarket(tf: Timeframe, listener: Listener) {
 
     return () => {
       ctrl.abort();
-      stop();
+      stopPrices();
+      stopStatus();
     };
   }, [tf]);
 

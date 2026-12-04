@@ -18,6 +18,41 @@
   var selecting = false;
   var countdownOn = true;
   var keepRange = null;
+  var signals = {}; // timestamp -> 'buy' | 'sell'
+
+  // BUY under the candle's low, SELL over its high, like the GainzAlgo signal tiles.
+  function drawSignals(p) {
+    var ctx = p.ctx;
+    var list = p.chart.getDataList();
+    var range = p.chart.getVisibleRange();
+    ctx.save();
+    ctx.font = '700 10px Inter';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (var i = Math.max(0, range.from); i < Math.min(list.length, range.to); i++) {
+      var side = signals[list[i].timestamp];
+      if (!side) continue;
+      var buy = side === 'buy';
+      var x = p.xAxis.convertToPixel(i);
+      var yEdge = p.yAxis.convertToPixel(buy ? list[i].low : list[i].high);
+      var w = buy ? 28 : 30, h = 16, gap = 10;
+      var boxY = buy ? yEdge + gap : yEdge - gap - h;
+      ctx.strokeStyle = buy ? UP : DOWN;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(x, buy ? yEdge + 2 : yEdge - 2);
+      ctx.lineTo(x, buy ? boxY : boxY + h);
+      ctx.stroke();
+      ctx.fillStyle = buy ? UP : DOWN;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(x - w / 2, boxY, w, h, 3); else ctx.rect(x - w / 2, boxY, w, h);
+      ctx.fill();
+      ctx.fillStyle = buy ? '#0a0a0d' : '#ffffff';
+      ctx.fillText(buy ? 'BUY' : 'SELL', x, boxY + h / 2 + 0.5);
+    }
+    ctx.restore();
+    return true;
+  }
 
   function post(msg) {
     if (window.ReactNativeWebView) ReactNativeWebView.postMessage(JSON.stringify(msg));
@@ -106,6 +141,12 @@
         formatExtendText: function (p) { return countdown(p.data); },
       },
     });
+    klinecharts.registerIndicator({
+      name: 'GA_SIGNALS',
+      calc: function (list) { return list.map(function () { return {}; }); },
+      draw: drawSignals,
+    });
+    chart.createIndicator({ name: 'GA_SIGNALS', paneId: 'candle_pane' }, true);
     chart.setSymbol({ ticker: opts.ticker, pricePrecision: opts.pricePrecision, volumePrecision: 0 });
     chart.setPeriod(opts.period);
     chart.setOffsetRightDistance(8 * 10);
@@ -169,6 +210,11 @@
     selecting: function (m) {
       selecting = m.on;
       document.body.classList.toggle('selecting', m.on);
+    },
+    signals: function (m) {
+      signals = {};
+      m.list.forEach(function (sg) { signals[sg.timestamp] = sg.side; });
+      chart.resize(); // cheapest public call that repaints every pane
     },
     countdown: function (m) {
       countdownOn = m.on;

@@ -15,6 +15,7 @@ export type ChartHandle = {
   updateBar: (bar: Bar) => void;
   setSelecting: (on: boolean) => void;
   setCountdown: (on: boolean) => void;
+  setSignals: (list: { timestamp: number; side: 'buy' | 'sell' }[]) => void;
 };
 
 type Props = {
@@ -42,6 +43,7 @@ export const ChartView = forwardRef<ChartHandle, Props>(function ChartView(
     updateBar: (bar) => send({ t: 'bar', bar }),
     setSelecting: (on) => send({ t: 'selecting', on }),
     setCountdown: (on) => send({ t: 'countdown', on }),
+    setSignals: (list) => send({ t: 'signals', list }),
   }));
 
   const onMessage = (e: WebViewMessageEvent) => {

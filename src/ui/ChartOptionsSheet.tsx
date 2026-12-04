@@ -8,6 +8,7 @@ import { SectionLabel, Sheet, SubLabel } from './Sheet';
 type Props = {
   open: boolean;
   onClose: () => void;
+  onClosed?: () => void;
   tf: Timeframe;
   onTimeframe: (id: string) => void;
   onAddAlert: () => void;
@@ -17,11 +18,11 @@ type Props = {
 const GROUPS = ['MINUTES', 'HOURS', 'DAYS', 'WEEKS', 'MONTHS'] as const;
 
 // "Chart options" drawer, trimmed to the sections this app ships: timeframe, alerts, replay.
-export function ChartOptionsSheet({ open, onClose, tf, onTimeframe, onAddAlert, onReplay }: Props) {
+export function ChartOptionsSheet({ open, onClose, onClosed, tf, onTimeframe, onAddAlert, onReplay }: Props) {
   const { width } = useWindowDimensions();
   const cellW = (width - 2 - 32 - 3 * 6) / 4; // 4 columns, 6pt gaps, inside 16pt padding + 1pt borders
   return (
-    <Sheet open={open} onClose={onClose} title="Chart options">
+    <Sheet open={open} onClose={onClose} onClosed={onClosed} title="Chart options">
       <SectionLabel first>Timeframe</SectionLabel>
       {GROUPS.map((g) => (
         <View key={g}>

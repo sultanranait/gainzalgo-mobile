@@ -1,6 +1,6 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
-import Svg, { Circle, Path } from 'react-native-svg';
-import { ChevronDown, Ellipsis } from 'lucide-react-native';
+import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
+import { ChevronDown, Ellipsis, House } from 'lucide-react-native';
 import { QUICK_TIMEFRAMES, tfById, type Timeframe } from '../data/timeframes';
 import { SYMBOL } from '../data/twelvedata';
 import { alpha, colors, font } from '../theme';
@@ -17,12 +17,22 @@ export function Header({ tf, onTimeframe, onMoreTimeframes, onOptions }: Props) 
   const quick = QUICK_TIMEFRAMES.includes(tf.id) ? QUICK_TIMEFRAMES : [...QUICK_TIMEFRAMES, tf.id];
   return (
     <View style={s.bar}>
-      <View style={s.row}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.row}>
+        <Pressable
+          onPress={() => Linking.openURL('https://gainzalgo.com')}
+          accessibilityRole="link"
+          accessibilityLabel="Home"
+          style={s.home}
+        >
+          <House size={16} color={colors.muted} />
+          <Text style={s.homeText}>Home</Text>
+        </Pressable>
         <View style={s.instrument} accessibilityRole="text" accessibilityLabel={`Instrument ${SYMBOL}`}>
           <View style={s.logo}>
             <BtcLogo />
           </View>
           <Text style={s.symbol}>{SYMBOL}</Text>
+          <ChevronDown size={16} color={colors.muted} />
         </View>
         <View style={s.divider} />
         <View style={s.tfGroup} accessibilityRole="radiogroup" accessibilityLabel="Timeframe">
@@ -49,10 +59,23 @@ export function Header({ tf, onTimeframe, onMoreTimeframes, onOptions }: Props) 
             <ChevronDown size={16} color={colors.muted} strokeWidth={2} />
           </Pressable>
         </View>
-        <View style={s.spacer} />
-        <Pressable onPress={onOptions} accessibilityRole="button" accessibilityLabel="Chart options" style={s.options}>
-          <Ellipsis size={20} color={colors.text} strokeWidth={2} />
-        </Pressable>
+      </ScrollView>
+      {/* Pinned right like the site's sticky group, with the same fade over the scrolling row. */}
+      <View style={s.pinned} pointerEvents="box-none">
+        <Svg width={48} height={66} style={s.fade} pointerEvents="none">
+          <Defs>
+            <LinearGradient id="fade" x1="1" y1="0" x2="0" y2="0">
+              <Stop offset="0.3" stopColor={colors.surface1} stopOpacity={1} />
+              <Stop offset="1" stopColor={colors.surface1} stopOpacity={0} />
+            </LinearGradient>
+          </Defs>
+          <Rect width={48} height={66} fill="url(#fade)" />
+        </Svg>
+        <View style={s.pinnedInner}>
+          <Pressable onPress={onOptions} accessibilityRole="button" accessibilityLabel="Chart options" style={s.options}>
+            <Ellipsis size={20} color={colors.slate300} strokeWidth={2} />
+          </Pressable>
+        </View>
       </View>
     </View>
   );
@@ -72,7 +95,21 @@ function BtcLogo() {
 
 const s = StyleSheet.create({
   bar: { borderBottomWidth: 1, borderBottomColor: colors.border, backgroundColor: colors.surface1 },
-  row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 6, gap: 8 },
+  row: { flexDirection: 'row', alignItems: 'center', paddingLeft: 12, paddingRight: 12 + 52 + 48, paddingVertical: 6, gap: 8 },
+  home: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    height: 36,
+    paddingHorizontal: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  homeText: { color: colors.muted, fontFamily: font.regular, fontSize: 12, lineHeight: 16 },
+  pinned: { position: 'absolute', right: 0, top: 0, bottom: 0, flexDirection: 'row' },
+  fade: { marginRight: 0 },
+  pinnedInner: { backgroundColor: colors.surface1, paddingLeft: 8, paddingRight: 12, justifyContent: 'center' },
   instrument: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingHorizontal: 8, paddingVertical: 4 },
   logo: {
     width: 22,
@@ -102,7 +139,6 @@ const s = StyleSheet.create({
   tfText: { color: colors.muted, fontFamily: font.medium, fontSize: 12, lineHeight: 16 },
   tfTextActive: { color: colors.accent },
   tfMore: { minHeight: 44, paddingHorizontal: 10, borderRadius: 12, justifyContent: 'center' },
-  spacer: { flex: 1 },
   options: {
     width: 44,
     height: 44,

@@ -136,7 +136,6 @@
     chart = klinecharts.init('chart', {
       styles: styles(),
       timezone: opts.timezone || 'UTC',
-      thousandsSeparator: { sign: '' },
       formatter: {
         formatExtendText: function (p) { return countdown(p.data); },
       },

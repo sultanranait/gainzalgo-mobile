@@ -26,12 +26,9 @@ ${font(700, '700Bold/Inter_700Bold.ttf')}
 html,body{margin:0;height:100%;background:#0a0a0d;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;font-family:Inter,system-ui,sans-serif}
 #wrap{position:relative;isolation:isolate;height:100%}
 #chart{position:absolute;inset:0}
-.wm{position:absolute;inset:0 0 calc(20% + 20.8px) 0;z-index:-1;display:flex;align-items:center;justify-content:center;opacity:.2;pointer-events:none}
-.wm span{font-size:min(13vw,62.5px);font-weight:700;letter-spacing:-.0406em;color:#6b7280;white-space:nowrap;line-height:1}
 .logo{position:absolute;left:16px;bottom:51px;z-index:2;font-size:22px;font-weight:700;letter-spacing:-.0406em;color:#fff;line-height:1;pointer-events:none;white-space:nowrap}
 body.selecting #chart{cursor:crosshair}
 </style></head><body><div id="wrap">
-<div class="wm"><span>${logoBars}GainzAlgo</span></div>
 <div id="chart"></div>
 <div class="logo">${logoBars}GainzAlgo</div>
 </div>

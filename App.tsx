@@ -81,7 +81,7 @@ function ChartScreen() {
   const legendBar = cross ?? (replay.mode === 'idle' ? market.last : replay.bar ?? market.last);
 
   return (
-    <SafeAreaView style={s.root} edges={['top']}>
+    <SafeAreaView style={s.root} edges={['top', 'bottom']}>
       <Header
         tf={tf}
         onTimeframe={changeTimeframe}
@@ -104,6 +104,12 @@ function ChartScreen() {
             onCrosshair={setCross}
             onPick={replay.pick}
           />
+          {market.loading ? (
+            <View style={s.loading} pointerEvents="none" accessibilityRole="progressbar" accessibilityLabel="Loading bars">
+              <View style={s.dot} />
+              <Text style={s.loadingText}>Loading bars</Text>
+            </View>
+          ) : null}
           {market.error || !hasApiKey() ? (
             <View style={s.notice} pointerEvents="none">
               <Text style={s.noticeText}>{hasApiKey() ? market.error : 'Add your Twelve Data key to .env (see README)'}</Text>
@@ -153,4 +159,7 @@ const s = StyleSheet.create({
   chartArea: { flex: 1 },
   notice: { position: 'absolute', top: 12, left: 12, right: 72, alignItems: 'flex-start' },
   noticeText: { color: colors.down, fontFamily: font.medium, fontSize: 12 },
+  loading: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', gap: 12, backgroundColor: colors.surface1 },
+  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.accentDim },
+  loadingText: { color: colors.muted2, fontFamily: font.regular, fontSize: 14 },
 });

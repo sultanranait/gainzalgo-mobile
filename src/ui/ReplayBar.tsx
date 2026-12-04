@@ -1,6 +1,5 @@
 import { useRef, useState, type ComponentType } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View, type LayoutChangeEvent } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Eye, EyeOff, Pause, Play, Scissors, SkipForward, StepBack, StepForward, X } from 'lucide-react-native';
 import { TIMEFRAMES, type Timeframe } from '../data/timeframes';
 import { SPEEDS, intervalOptions } from '../replay/formation';
@@ -12,7 +11,6 @@ type Menu = { kind: 'speed' | 'interval'; x: number } | null;
 
 // Replay controls, docked to the bottom of the chart like the site's mobile layout.
 export function ReplayBar({ replay, tf }: { replay: Replay; tf: Timeframe }) {
-  const insets = useSafeAreaInsets();
   const [menu, setMenu] = useState<Menu>(null);
   const scrollX = useRef(0);
   const anchors = useRef<Record<string, { x: number; w: number }>>({});
@@ -27,7 +25,7 @@ export function ReplayBar({ replay, tf }: { replay: Replay; tf: Timeframe }) {
         onPress={replay.showBar}
         accessibilityRole="button"
         accessibilityLabel="Show replay bar"
-        style={[s.showBtn, { bottom: 12 + insets.bottom }]}
+        style={[s.showBtn, { bottom: 12 }]}
       >
         <Eye size={14} color={colors.muted} />
       </Pressable>
@@ -79,7 +77,7 @@ export function ReplayBar({ replay, tf }: { replay: Replay; tf: Timeframe }) {
         }}
         scrollEventThrottle={32}
         onLayout={(e) => setBarH(e.nativeEvent.layout.height)}
-        style={[s.bar, { paddingBottom: Math.max(8, insets.bottom) }]}
+        style={[s.bar, { paddingBottom: 8 }]}
         contentContainerStyle={s.content}
       >
         <IconBtn icon={Scissors} label="Select a different bar to replay from" onPress={replay.begin} />

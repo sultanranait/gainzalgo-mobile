@@ -16,7 +16,7 @@ import { TIMEFRAMES } from '../data/timeframes';
 
 export type ReplayMode = 'idle' | 'selecting' | 'active';
 
-type SubCache = { granularity: Granularity; from: number; to: number; bars: Bar[] };
+type SubCache = { granularity: Granularity; from: number; to: number; bars: Promise<Bar[]> };
 
 export function useReplay(chart: RefObject<ChartHandle | null>, liveBars: RefObject<Bar[]>, tf: Timeframe) {
   const [mode, setModeState] = useState<ReplayMode>('idle');
@@ -66,18 +66,23 @@ export function useReplay(chart: RefObject<ChartHandle | null>, liveBars: RefObj
   const cancelFormation = () => formation.current?.cancel();
 
   // Lower-timeframe bars inside `bar`. One request covers the next 5000 source bars from the
-  // cursor (the API maximum), so playing forward rarely needs another fetch.
+  // cursor (the API maximum). Bars revealed while it is in flight share it, so playback makes
+  // one request rather than one per bar (the free plan allows 8 a minute).
   const subBarsFor = async (bar: Bar, next: Bar | undefined, g: Granularity): Promise<Bar[] | null> => {
     const end = next?.timestamp ?? bar.timestamp + periodMs(tf);
-    const c = subCache.current;
+    let c = subCache.current;
     if (!c || c.granularity !== g || bar.timestamp < c.from || end > c.to) {
       const subTf = tfById(g);
       const unitMs = periodMs(subTf) / subTf.factor;
       const to = Math.min(Date.now(), bar.timestamp + 4999 * unitMs);
-      const src = await fetchBars(subTf.source, 5000, { startMs: bar.timestamp, endMs: to });
-      subCache.current = { granularity: g, from: bar.timestamp, to, bars: resample(src, subTf) };
+      const bars = fetchBars(subTf.source, 5000, { startMs: bar.timestamp, endMs: to }).then((src) => resample(src, subTf));
+      const entry: SubCache = { granularity: g, from: bar.timestamp, to, bars };
+      subCache.current = c = entry;
+      bars.catch(() => {
+        if (subCache.current === entry) subCache.current = null; // let a later bar try again
+      });
     }
-    return subCache.current!.bars.filter((s) => s.timestamp >= bar.timestamp && s.timestamp < end);
+    return (await c.bars).filter((s) => s.timestamp >= bar.timestamp && s.timestamp < end);
   };
 
   const animate = (bar: Bar, sub: Bar[] | null, g: Granularity) => {

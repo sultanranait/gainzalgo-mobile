@@ -1,0 +1,27 @@
+{
+  "expo": {
+    "name": "GainzAlgo Charts",
+    "slug": "gainzalgo-mobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#0a0a0d",
+    "splash": { "backgroundColor": "#0a0a0d" },
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.sultanrana.gainzalgocharts"
+    },
+    "android": {
+      "package": "com.sultanrana.gainzalgocharts",
+      "adaptiveIcon": {
+        "backgroundColor": "#0a0a0d",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "plugins": ["expo-font", ["expo-notifications", { "color": "#53f445" }]]
+  }
+}

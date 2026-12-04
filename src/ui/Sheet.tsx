@@ -1,0 +1,129 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Animated, Dimensions, Modal, PanResponder, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { colors, font } from '../theme';
+
+const SCREEN_H = Dimensions.get('window').height;
+
+type Props = {
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  children: ReactNode;
+  footer?: ReactNode;
+  scroll?: boolean;
+};
+
+// Bottom drawer in the site's style: green-edged top, drag handle, centered title, drag down to close.
+export function Sheet({ open, onClose, title, children, footer, scroll = true }: Props) {
+  const insets = useSafeAreaInsets();
+  const [mounted, setMounted] = useState(open);
+  const y = useRef(new Animated.Value(SCREEN_H)).current;
+  const fade = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    if (open) {
+      setMounted(true);
+      Animated.parallel([
+        Animated.spring(y, { toValue: 0, useNativeDriver: true, damping: 26, stiffness: 260, mass: 0.9 }),
+        Animated.timing(fade, { toValue: 1, duration: 200, useNativeDriver: true }),
+      ]).start();
+    } else if (mounted) {
+      Animated.parallel([
+        Animated.timing(y, { toValue: SCREEN_H, duration: 220, useNativeDriver: true }),
+        Animated.timing(fade, { toValue: 0, duration: 200, useNativeDriver: true }),
+      ]).start(() => setMounted(false));
+    }
+  }, [open]);
+
+  const drag = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponder: (_, g) => g.dy > 6 && Math.abs(g.dy) > Math.abs(g.dx),
+      onPanResponderMove: (_, g) => y.setValue(Math.max(0, g.dy)),
+      onPanResponderRelease: (_, g) => {
+        if (g.dy > 120 || g.vy > 1.2) onClose();
+        else Animated.spring(y, { toValue: 0, useNativeDriver: true, damping: 26, stiffness: 260 }).start();
+      },
+    }),
+  ).current;
+
+  if (!mounted) return null;
+  const Body = scroll ? ScrollView : View;
+
+  return (
+    <Modal transparent visible animationType="none" onRequestClose={onClose} statusBarTranslucent>
+      <Animated.View style={[StyleSheet.absoluteFill, s.overlay, { opacity: fade }]}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel="Close" />
+      </Animated.View>
+      <Animated.View
+        style={[s.sheet, { maxHeight: SCREEN_H - Math.max(96, insets.top + 40), transform: [{ translateY: y }] }]}
+        accessibilityViewIsModal
+      >
+        <View {...drag.panHandlers}>
+          <View style={s.handle} />
+          <View style={s.header}>
+            <Text style={s.title} accessibilityRole="header">
+              {title}
+            </Text>
+          </View>
+        </View>
+        <Body
+          style={s.body}
+          contentContainerStyle={scroll ? { paddingBottom: 18 + insets.bottom } : undefined}
+          keyboardShouldPersistTaps="handled"
+        >
+          {children}
+        </Body>
+        {footer ? <View style={{ paddingBottom: insets.bottom }}>{footer}</View> : null}
+      </Animated.View>
+    </Modal>
+  );
+}
+
+const s = StyleSheet.create({
+  overlay: { backgroundColor: 'rgba(0,0,0,0.5)' },
+  sheet: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: 'rgb(10,10,10)',
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    borderWidth: 1,
+    borderBottomWidth: 0,
+    borderColor: 'rgba(83,244,69,0.26)',
+    shadowColor: colors.accent,
+    shadowOpacity: 0.34,
+    shadowRadius: 17,
+    shadowOffset: { width: 0, height: 0 },
+    elevation: 24,
+  },
+  handle: { alignSelf: 'center', marginTop: 16, width: 100, height: 8, borderRadius: 999, backgroundColor: '#1b1c22' },
+  header: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 4, alignItems: 'center' },
+  title: { color: '#ffffff', fontFamily: font.semibold, fontSize: 16, lineHeight: 24, letterSpacing: -0.4 },
+  body: { paddingHorizontal: 16 },
+});
+
+// Shared pieces for sheet content.
+export function SectionLabel({ children, first }: { children: string; first?: boolean }) {
+  return <Text style={[parts.section, first && { paddingTop: 0 }]}>{children.toUpperCase()}</Text>;
+}
+
+export function SubLabel({ children }: { children: string }) {
+  return <Text style={parts.sub}>{children.toUpperCase()}</Text>;
+}
+
+export const parts = StyleSheet.create({
+  section: {
+    color: colors.muted2,
+    fontFamily: font.semibold,
+    fontSize: 12,
+    lineHeight: 16,
+    letterSpacing: 0.3,
+    paddingTop: 12,
+    paddingHorizontal: 4,
+    paddingBottom: 4,
+  },
+  sub: { color: colors.muted2, fontFamily: font.medium, fontSize: 11, lineHeight: 16.5, letterSpacing: 0.275, padding: 4 },
+});

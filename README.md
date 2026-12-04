@@ -98,13 +98,19 @@ Replay follows the website's behavior:
 
 On gainzalgo.com, alerts fire when a GainzAlgo indicator prints a BUY/SELL signal. The site sends them to email, Discord or a webhook.
 
-The indicators are proprietary, so this demo uses a transparent stand-in strategy, **EMA 9/21 Cross**, with the same shape: one BUY or SELL on a closed candle. Its signals are drawn on the chart as BUY/SELL tiles so you can see what triggers an alert.
+The indicators are proprietary, so this demo uses a transparent stand-in strategy, **EMA 9/21 Cross**. It has the same shape: one BUY or SELL on a closed candle, with take-profit and stop-loss levels set 1.5 and 1 ATR away. Its signals are drawn as the site's BUY/SELL callouts with TP/SL, so you can see what triggers an alert.
 
-- **Alert manager** (*Chart options → Add alert*): *This chart / All alerts* tabs. Each alert has a strategy, a side (*Buy and Sell / Buy / Sell*) and where to send it. Unsaved changes ask before they are thrown away, and deletes ask for confirmation.
-- **Destinations** (*Set up where alerts go*):
-  - *Push*: a local notification on this phone. It stands in for the site's email, which needs a server.
-  - *Discord webhook* and *HTTPS webhook*: each has *Send test*. Webhooks get JSON with the site's field names: `event, instrument, timeframe, side, price, tp, sl, time, created_at…`.
-- **Limit**: alerts are checked on the phone, so they fire while the app is open (foreground or recently backgrounded). Server-side delivery with the app closed is what the website's backend does, and is out of scope for a client-only demo.
+The alert manager (*Chart options → Add alert*) has the site's three tabs:
+
+- **This chart**: the alert for BTC/USD. Pick a timeframe, which signals to act on (*Buy and Sell / Buy / Sell*) and where to send them.
+- **All alerts**: add an instrument, and edit each alert's timeframe, strategy, side and destinations. A counter shows "n / 20 instruments".
+- **Destinations**:
+  - *Push* (a notification on this phone) stands in for the site's email, which needs a server.
+  - *Discord webhook* and *Custom webhook* URLs, each with *Send test*. Webhooks receive JSON using the site's field names (`event, instrument, timeframe, side, price, tp, sl, time, created_at…`).
+
+Changes stay in a draft until **Save**. "You have unsaved changes" offers *Discard*, and closing with unsaved changes asks first.
+
+Limit: alerts are checked on the phone, so they fire while the app is open (foreground or recently backgrounded). Delivering with the app closed is what the website's backend does, and is out of scope for a client-only demo.
 
 ### Not included
 

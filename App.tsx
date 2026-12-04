@@ -51,7 +51,7 @@ function ChartScreen() {
   const pushSignals = (bars: Bar[]) => chart.current?.setSignals(computeSignals(bars.slice(0, -1)));
 
   const replayRef = useRef<ReturnType<typeof useReplay> | null>(null);
-  const live = () => replayRef.current?.mode === 'idle';
+  const live = () => replayRef.current?.isLive() ?? true;
   const market = useMarket(tf, {
     onBars: (b) => {
       lastBarTs.current = b[b.length - 1]?.timestamp ?? 0;

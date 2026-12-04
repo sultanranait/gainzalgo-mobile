@@ -233,6 +233,8 @@ export function useReplay(chart: RefObject<ChartHandle | null>, liveBars: RefObj
     fallback,
     barHidden,
     atEnd: cursor >= total - 1,
+    // True until a replay timeline exists; while picking the first bar the chart is still live.
+    isLive: () => timeline.current.length === 0,
     bar: shown ?? (timeline.current[cursor] as Bar | undefined) ?? null,
     begin,
     cancelSelect,

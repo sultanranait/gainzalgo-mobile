@@ -78,78 +78,81 @@ function ChartScreen() {
   };
 
   // Legend follows the crosshair; otherwise the newest bar (or the replay cursor bar).
-  const legendBar = cross ?? (replay.mode === 'idle' ? market.last : replay.bar ?? market.last);
+  const legendBar = cross ?? (replay.mode === 'idle' ? market.last : (replay.bar ?? market.last));
 
   return (
-    <SafeAreaView style={s.root} edges={['top', 'bottom']}>
-      <Header
-        tf={tf}
-        onTimeframe={changeTimeframe}
-        onMoreTimeframes={() => setOptionsOpen(true)}
-        onOptions={() => setOptionsOpen(true)}
-      />
-      <View style={s.chartCol}>
-        <Legend tf={tf} bar={legendBar} />
-        <View style={s.chartArea}>
-          <ChartView
-            ref={chart}
-            timeframe={tf}
-            onReady={() => {
-              chartReady.current = true;
-              if (market.bars.current.length) {
-                chart.current?.setBars(market.bars.current, { tf });
-                pushSignals(market.bars.current);
-              }
-            }}
-            onCrosshair={setCross}
-            onPick={replay.pick}
-          />
-          {market.loading ? (
-            <View style={s.loading} pointerEvents="none" accessibilityRole="progressbar" accessibilityLabel="Loading bars">
-              <View style={s.dot} />
-              <Text style={s.loadingText}>Loading bars</Text>
-            </View>
-          ) : null}
-          {market.error || !hasApiKey() ? (
-            <View style={s.notice} pointerEvents="none">
-              <Text style={s.noticeText}>{hasApiKey() ? market.error : 'Add your Twelve Data key to .env (see README)'}</Text>
-            </View>
-          ) : null}
+    <View style={s.root}>
+      <SafeAreaView style={s.root} edges={['top', 'bottom']}>
+        <Header
+          tf={tf}
+          onTimeframe={changeTimeframe}
+          onMoreTimeframes={() => setOptionsOpen(true)}
+          onOptions={() => setOptionsOpen(true)}
+        />
+        <View style={s.chartCol}>
+          <Legend tf={tf} bar={legendBar} />
+          <View style={s.chartArea}>
+            <ChartView
+              ref={chart}
+              timeframe={tf}
+              onReady={() => {
+                chartReady.current = true;
+                if (market.bars.current.length) {
+                  chart.current?.setBars(market.bars.current, { tf });
+                  pushSignals(market.bars.current);
+                }
+              }}
+              onCrosshair={setCross}
+              onPick={replay.pick}
+            />
+            {market.loading ? (
+              <View style={s.loading} pointerEvents="none" accessibilityRole="progressbar" accessibilityLabel="Loading bars">
+                <View style={s.dot} />
+                <Text style={s.loadingText}>Loading bars</Text>
+              </View>
+            ) : null}
+            {market.error || !hasApiKey() ? (
+              <View style={s.notice} pointerEvents="none">
+                <Text style={s.noticeText}>{hasApiKey() ? market.error : 'Add your Twelve Data key to .env (see README)'}</Text>
+              </View>
+            ) : null}
+          </View>
+          {replay.mode === 'selecting' ? <ReplayToast onCancel={replay.cancelSelect} /> : null}
+          <ReplayBar replay={replay} tf={tf} />
         </View>
-        {replay.mode === 'selecting' ? <ReplayToast onCancel={replay.cancelSelect} /> : null}
-        <ReplayBar replay={replay} tf={tf} />
-      </View>
-      <ChartOptionsSheet
-        open={optionsOpen}
-        onClose={() => setOptionsOpen(false)}
-        onClosed={() => {
-          afterOptions.current?.();
-          afterOptions.current = null;
-        }}
-        tf={tf}
-        onTimeframe={changeTimeframe}
-        onAddAlert={() => {
-          // iOS can't present a modal while another is still dismissing; open once options is gone.
-          afterOptions.current = () => setAlertsOpen(true);
-          setOptionsOpen(false);
-        }}
-        onReplay={() => {
-          setOptionsOpen(false);
-          replay.begin();
-        }}
-      />
-      <AlertSheet
-        open={alertsOpen}
-        onClose={() => setAlertsOpen(false)}
-        tf={tf}
-        state={alerts.state}
-        save={alerts.save}
-        toast={toast.show}
-        lastPrice={market.last?.close ?? null}
-        toastMsg={toast.msg}
-      />
+        <ChartOptionsSheet
+          open={optionsOpen}
+          onClose={() => setOptionsOpen(false)}
+          onClosed={() => {
+            afterOptions.current?.();
+            afterOptions.current = null;
+          }}
+          tf={tf}
+          onTimeframe={changeTimeframe}
+          onAddAlert={() => {
+            // iOS can't present a modal while another is still dismissing; open once options is gone.
+            afterOptions.current = () => setAlertsOpen(true);
+            setOptionsOpen(false);
+          }}
+          onReplay={() => {
+            setOptionsOpen(false);
+            replay.begin();
+          }}
+        />
+        <AlertSheet
+          open={alertsOpen}
+          onClose={() => setAlertsOpen(false)}
+          tf={tf}
+          state={alerts.state}
+          save={alerts.save}
+          toast={toast.show}
+          lastPrice={market.last?.close ?? null}
+          toastMsg={toast.msg}
+        />
+      </SafeAreaView>
+      {/* Outside the safe-area padding so it sits under the status bar like the sheets' toast. */}
       <Toast msg={toast.msg} />
-    </SafeAreaView>
+    </View>
   );
 }
 
@@ -159,7 +162,13 @@ const s = StyleSheet.create({
   chartArea: { flex: 1 },
   notice: { position: 'absolute', top: 12, left: 12, right: 72, alignItems: 'flex-start' },
   noticeText: { color: colors.down, fontFamily: font.medium, fontSize: 12 },
-  loading: { ...StyleSheet.absoluteFill, alignItems: 'center', justifyContent: 'center', gap: 12, backgroundColor: colors.surface1 },
+  loading: {
+    ...StyleSheet.absoluteFill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 12,
+    backgroundColor: colors.surface1,
+  },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.accentDim },
   loadingText: { color: colors.muted2, fontFamily: font.regular, fontSize: 14 },
 });

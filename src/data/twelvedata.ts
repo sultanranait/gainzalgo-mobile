@@ -37,17 +37,45 @@ export async function fetchBars(
   });
   if (opts.startMs !== undefined) q.set('start_date', fmtUtc(opts.startMs));
   if (opts.endMs !== undefined) q.set('end_date', fmtUtc(opts.endMs));
-  const res = await fetch(`${REST}/time_series?${q}`, { signal: opts.signal });
-  const json = await res.json();
-  if (json.status !== 'ok') throw new Error(json.message ?? `Twelve Data error ${json.code ?? res.status}`);
-  return (json.values as Row[]).map((r) => ({
-    timestamp: parseUtc(r.datetime),
-    open: +r.open,
-    high: +r.high,
-    low: +r.low,
-    close: +r.close,
-    ...(r.volume ? { volume: +r.volume } : {}),
-  }));
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch(`${REST}/time_series?${q}`, { signal: opts.signal });
+    const json = await res.json();
+    if (json.status === 'ok')
+      return (json.values as Row[]).map((r) => ({
+        timestamp: parseUtc(r.datetime),
+        open: +r.open,
+        high: +r.high,
+        low: +r.low,
+        close: +r.close,
+        ...(r.volume ? { volume: +r.volume } : {}),
+      }));
+    // The free plan allows 8 requests a minute; wait out the minute instead of failing.
+    if (json.code === 429 && attempt < RATE_LIMIT_RETRIES) {
+      await wait(RATE_LIMIT_WAIT_MS, opts.signal);
+      continue;
+    }
+    throw new Error(json.message ?? `Twelve Data error ${json.code ?? res.status}`);
+  }
+}
+
+const RATE_LIMIT_RETRIES = 3;
+const RATE_LIMIT_WAIT_MS = 20_000;
+
+function wait(ms: number, signal?: AbortSignal) {
+  return new Promise<void>((resolve, reject) => {
+    const abort = () => {
+      clearTimeout(timer);
+      const e = new Error('Aborted');
+      e.name = 'AbortError';
+      reject(e);
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', abort);
+      resolve();
+    }, ms);
+    if (signal?.aborted) abort();
+    else signal?.addEventListener('abort', abort);
+  });
 }
 
 export type PriceStatus = 'connecting' | 'live' | 'offline';

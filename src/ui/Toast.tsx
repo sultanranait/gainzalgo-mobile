@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, StyleSheet, Text } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { alpha, colors, font } from '../theme';
 
 export function useToast() {
@@ -15,6 +16,7 @@ export function useToast() {
 }
 
 export function Toast({ msg }: { msg: string | null }) {
+  const insets = useSafeAreaInsets();
   const fade = useRef(new Animated.Value(0)).current;
   const [text, setText] = useState(msg);
   useEffect(() => {
@@ -22,7 +24,7 @@ export function Toast({ msg }: { msg: string | null }) {
     Animated.timing(fade, { toValue: msg ? 1 : 0, duration: 180, useNativeDriver: true }).start();
   }, [msg]);
   return (
-    <Animated.View pointerEvents="none" style={[s.wrap, { opacity: fade }]}>
+    <Animated.View pointerEvents="none" style={[s.wrap, { top: insets.top + 12, opacity: fade }]}>
       <Text style={s.text} accessibilityLiveRegion="polite">
         {text}
       </Text>
@@ -33,7 +35,6 @@ export function Toast({ msg }: { msg: string | null }) {
 const s = StyleSheet.create({
   wrap: {
     position: 'absolute',
-    top: 12,
     alignSelf: 'center',
     maxWidth: '90%',
     paddingHorizontal: 12,

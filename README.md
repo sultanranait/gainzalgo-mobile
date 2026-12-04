@@ -37,6 +37,8 @@ npx expo run:ios        # or: npx expo run:android
 
 `.env` is gitignored, so no key is committed. Expo reads it at build time, which means a release build carries the key inside the app. That is fine for a demo. A production app would call the provider through its own backend instead.
 
+The free plan allows 8 history requests a minute and 800 a day. If the app hits the per-minute limit, for example after switching timeframes quickly, it waits and retries on its own.
+
 ### Release builds
 
 ```bash

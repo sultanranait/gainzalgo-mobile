@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react';
 import type { ChartHandle } from '../chart/ChartView';
-import { resample, tfById, type Bar, type Timeframe } from '../data/timeframes';
+import { periodMs, resample, tfById, type Bar, type Timeframe } from '../data/timeframes';
 import { fetchBars } from '../data/twelvedata';
 import {
   DEFAULT_GRANULARITY,
@@ -65,17 +65,17 @@ export function useReplay(chart: RefObject<ChartHandle | null>, liveBars: RefObj
   const finishFormation = () => formation.current?.finish();
   const cancelFormation = () => formation.current?.cancel();
 
-  // Lower-timeframe bars inside `bar`, fetched once per replay window and cached.
+  // Lower-timeframe bars inside `bar`. One request covers the next 5000 source bars from the
+  // cursor (the API maximum), so playing forward rarely needs another fetch.
   const subBarsFor = async (bar: Bar, next: Bar | undefined, g: Granularity): Promise<Bar[] | null> => {
-    const end = next?.timestamp ?? bar.timestamp + 1;
+    const end = next?.timestamp ?? bar.timestamp + periodMs(tf);
     const c = subCache.current;
     if (!c || c.granularity !== g || bar.timestamp < c.from || end > c.to) {
       const subTf = tfById(g);
-      const src = await fetchBars(subTf.source, 5000, { startMs: bar.timestamp });
-      const bars = resample(src, subTf);
-      if (!bars.length) return null;
-      const last = bars[bars.length - 1];
-      subCache.current = { granularity: g, from: bar.timestamp, to: last.timestamp + 1, bars };
+      const unitMs = periodMs(subTf) / subTf.factor;
+      const to = Math.min(Date.now(), bar.timestamp + 4999 * unitMs);
+      const src = await fetchBars(subTf.source, 5000, { startMs: bar.timestamp, endMs: to });
+      subCache.current = { granularity: g, from: bar.timestamp, to, bars: resample(src, subTf) };
     }
     return subCache.current!.bars.filter((s) => s.timestamp >= bar.timestamp && s.timestamp < end);
   };

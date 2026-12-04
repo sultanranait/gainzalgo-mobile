@@ -42,3 +42,4 @@ yarn-error.*
 notes/
 .env
 src/chart/chartHtml.generated.ts
+build/

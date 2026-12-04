@@ -1,0 +1,111 @@
+# GainzAlgo Charts (mobile demo)
+
+A React Native app for Android and iOS with three things from the gainzalgo.com chart page, built to match its current mobile view:
+
+1. **One live chart**: BTC/USD, every timeframe from 1m to 12M. No login.
+2. **Replay**: pick a candle, then play the market forward from it.
+3. **Alerts**: get a push, Discord or webhook message when a strategy prints a BUY or SELL.
+
+## Market data: Twelve Data
+
+[Twelve Data](https://twelvedata.com) has a free plan with an API key and no card.
+
+- **History**: REST `time_series` (1min to 1month). Timeframes the API lacks (2m, 3m, 10m, 3h, 3M, 6M, 12M) are built from smaller bars on the device.
+- **Live**: WebSocket price stream (`wss://ws.twelvedata.com/v1/quotes/price`). Each tick updates the current candle, and a new candle opens on the bar boundary.
+- **Venue**: Coinbase Pro, the same venue gainzalgo.com charts BTC/USD from, so prices line up with the site.
+
+Twelve Data has no volume for this pair, so the app has no volume pane. That is the one visual difference from the site's chart.
+
+## Run it
+
+Requirements: Node 22+, Xcode 16+ (iOS), Android Studio with SDK 35 and JDK 17 (Android).
+
+```bash
+npm install
+cp .env.example .env    # then paste your key, see below
+npx expo run:ios        # or: npx expo run:android
+```
+
+### Adding the API key
+
+1. Create a free account at twelvedata.com and copy your key from **Account → API Keys**.
+2. Put it in `.env`:
+
+   ```
+   EXPO_PUBLIC_TWELVE_DATA_API_KEY=your_key_here
+   ```
+
+`.env` is gitignored, so no key is committed. Expo reads it at build time, which means a release build carries the key inside the app. That is fine for a demo. A production app would call the provider through its own backend instead.
+
+### Release builds
+
+```bash
+npx expo prebuild                     # generates android/ and ios/
+cd android && ./gradlew assembleRelease
+# -> android/app/build/outputs/apk/release/app-release.apk
+```
+
+iOS, unsigned:
+
+```bash
+xcodebuild -workspace ios/GainzAlgoCharts.xcworkspace -scheme GainzAlgoCharts \
+  -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+  -archivePath build/GainzAlgoCharts.xcarchive archive \
+  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+mkdir -p build/Payload && cp -R build/GainzAlgoCharts.xcarchive/Products/Applications/GainzAlgoCharts.app build/Payload/
+(cd build && zip -qr GainzAlgoCharts.ipa Payload)
+```
+
+The `.ipa` is unsigned. To install it on an iPhone, re-sign it with your own Apple ID or team, for example with Sideloadly, AltStore or `codesign`. To try it without a device, run `npx expo run:ios` against a simulator.
+
+### Tests
+
+```bash
+npm test
+```
+
+These cover replay timing and candle formation, timeframe resampling, live-tick folding and signal detection.
+
+## How it's built
+
+```
+App.tsx                      screen: header, legend, chart, sheets
+src/chart/web/bridge.js      runs inside the WebView: draws, reports taps and crosshair
+src/chart/ChartView.tsx      WebView host + typed commands (setBars, updateBar, setSignals…)
+src/data/                    Twelve Data client, shared price feed, timeframe math
+src/replay/                  formation rules (pure, tested) + useReplay state machine
+src/alerts/                  signal detection, rule storage, delivery
+src/ui/                      header, legend, sheets, replay bar, alert manager
+```
+
+- **Same chart engine as the site.** gainzalgo.com draws with [KLineChart](https://klinecharts.com) 10.0.2. The app uses the same version with the same colors, grid, crosshair, last-price label and countdown. The page is built into the app at install time (`scripts/build-chart-html.mjs`, with Inter embedded), so the chart needs no CDN.
+- **The WebView only draws.** Data, replay state and alert evaluation live in React Native, mostly as pure functions with tests. All UI around the chart is native.
+- **Design tokens** come from the site's `--calc-*` CSS variables (`src/theme.ts`). Sizes, radii and spacing were measured from the live mobile page at the same width.
+
+### Replay
+
+Replay follows the website's behavior:
+
+- **Starting**: *Chart options → Replay from a bar*. A pill says "Click a candle to start replay from there". Tap a candle and the chart cuts to it.
+- **Controls**: select a different bar, play/pause, step back, step forward, jump to real time, speed, update interval, bar counter, hide bar and exit.
+- **Speed**: 0.1x to 10x. A new bar appears every 700 ms ÷ speed.
+- **Update interval**: how each new candle forms.
+  - *150ms, 350ms, 650ms, 1 tick*: an animated approximation.
+  - *Real lower timeframe* (e.g. 1m inside a 15m candle): the candle is built from actual sub-bars, taking longer the more there are (1.1 s to 9 s). If there is no sub-bar data, it falls back to the approximation and the interval button shows a "~" mark.
+- **During replay** live ticks are held back from the chart, the countdown is hidden and the legend follows the replayed candle.
+
+### Alerts
+
+On gainzalgo.com, alerts fire when a GainzAlgo indicator prints a BUY/SELL signal. The site sends them to email, Discord or a webhook.
+
+The indicators are proprietary, so this demo uses a transparent stand-in strategy, **EMA 9/21 Cross**, with the same shape: one BUY or SELL on a closed candle. Its signals are drawn on the chart as BUY/SELL tiles so you can see what triggers an alert.
+
+- **Alert manager** (*Chart options → Add alert*): *This chart / All alerts* tabs. Each alert has a strategy, a side (*Buy and Sell / Buy / Sell*) and where to send it. Unsaved changes ask before they are thrown away, and deletes ask for confirmation.
+- **Destinations** (*Set up where alerts go*):
+  - *Push*: a local notification on this phone. It stands in for the site's email, which needs a server.
+  - *Discord webhook* and *HTTPS webhook*: each has *Send test*. Webhooks get JSON with the site's field names: `event, instrument, timeframe, side, price, tp, sl, time, created_at…`.
+- **Limit**: alerts are checked on the phone, so they fire while the app is open (foreground or recently backgrounded). Server-side delivery with the app closed is what the website's backend does, and is out of scope for a client-only demo.
+
+### Not included
+
+These are site features outside the brief: instrument search, drawing tools, indicators menu, chart type and settings, screener, notes, layouts, sharing and account. The header keeps the site's *Home* pill, which opens gainzalgo.com.

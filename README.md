@@ -14,11 +14,11 @@ A React Native app for Android and iOS with three things from the gainzalgo.com 
 - **Live**: WebSocket price stream (`wss://ws.twelvedata.com/v1/quotes/price`). Each tick updates the current candle, and a new candle opens on the bar boundary.
 - **Venue**: Coinbase Pro, the same venue gainzalgo.com charts BTC/USD from, so prices line up with the site.
 
-Twelve Data has no volume for this pair, so the app has no volume pane. That is the one visual difference from the site's chart.
+Twelve Data has no volume for this pair, so the app has no volume pane. It has no 1-second bars either, so the site's 1s timeframe is left out.
 
 ## Run it
 
-Requirements: Node 22+, Xcode 16+ (iOS), Android Studio with SDK 35 and JDK 17 (Android).
+Requirements: Node 22+, a current Xcode with CocoaPods (iOS 16.4+), and the Android SDK with JDK 17 (Android 7.0+).
 
 ```bash
 npm install
@@ -40,6 +40,8 @@ npx expo run:ios        # or: npx expo run:android
 The free plan allows 8 history requests a minute and 800 a day. If the app hits the per-minute limit, for example after switching timeframes quickly, it waits and retries on its own.
 
 ### Release builds
+
+Create `.env` first: the key is built into the app.
 
 ```bash
 npx expo prebuild                     # generates android/ and ios/

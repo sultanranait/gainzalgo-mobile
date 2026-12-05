@@ -12,6 +12,7 @@ A React Native app for Android and iOS with three things from the gainzalgo.com 
 
 - **History**: REST `time_series` (1min to 1month). Timeframes the API lacks (2m, 3m, 10m, 3h, 3M, 6M, 12M) are built from smaller bars on the device.
 - **Live**: WebSocket price stream (`wss://ws.twelvedata.com/v1/quotes/price`). Each tick updates the current candle, and a new candle opens on the bar boundary.
+- **Gaps**: if the phone sleeps or loses its connection long enough to miss whole candles, the next tick reloads history, so the chart has no holes and alerts are never computed across one.
 - **Venue**: Coinbase Pro, the same venue gainzalgo.com charts BTC/USD from, so prices line up with the site.
 
 Twelve Data has no volume for this pair, so the app has no volume pane. It has no 1-second bars either, so the site's 1s timeframe is left out.

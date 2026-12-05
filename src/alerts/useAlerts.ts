@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { applyTick, resample, tfById, type Bar } from '../data/timeframes';
+import { GAP_RELOAD_MS, applyTick, resample, skipsBars, tfById, type Bar } from '../data/timeframes';
 import { fetchBars, withRetry } from '../data/twelvedata';
 import { onPrice } from '../data/priceFeed';
 import { signalOnClose, type Signal } from './signals';
@@ -39,18 +39,30 @@ export function useAlerts(onFired: (f: Fired) => void) {
   useEffect(() => {
     if (!timeframes) return;
     const series = new Map<string, Bar[]>();
+    const loadedAt = new Map<string, number>();
     const seen = new Set<string>();
     const ctrl = new AbortController();
 
-    timeframes.split(',').forEach((id) => {
+    const load = (id: string) => {
       const tf = tfById(id);
       withRetry(() => fetchBars(tf.source, HISTORY * tf.factor, { signal: ctrl.signal }), ctrl.signal)
-        .then((src) => series.set(id, resample(src, tf).slice(-HISTORY)))
+        .then((src) => {
+          series.set(id, resample(src, tf).slice(-HISTORY));
+          loadedAt.set(id, Date.now());
+        })
         .catch(() => {}); // aborted: the watched timeframes changed
-    });
+    };
+    timeframes.split(',').forEach(load);
 
     const stop = onPrice((price, ts) => {
       series.forEach((bars, id) => {
+        // Missed whole bars (phone asleep, connection lost): a signal computed across the hole would be
+        // false, so reload this timeframe and check again once it is back.
+        if (skipsBars(bars[bars.length - 1], ts, tfById(id)) && Date.now() - (loadedAt.get(id) ?? 0) > GAP_RELOAD_MS) {
+          series.delete(id);
+          load(id);
+          return;
+        }
         const before = bars[bars.length - 1]?.timestamp;
         const changed = applyTick(bars, price, ts, tfById(id));
         if (!changed || changed.timestamp === before) return;

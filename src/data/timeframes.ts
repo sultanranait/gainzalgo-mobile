@@ -92,6 +92,16 @@ export function resample(src: Bar[], tf: Timeframe): Bar[] {
   return out;
 }
 
+// True when a tick lands at least one whole bar after the last one: ticks stopped (phone asleep,
+// connection lost) and the bars in between are missing. 1.5 periods also covers uneven months.
+export function skipsBars(last: Bar | undefined, ts: number, tf: Timeframe): boolean {
+  return !!last && barStart(ts, tf) - last.timestamp > 1.5 * periodMs(tf);
+}
+
+// After reloading for a gap, wait this long before reloading again, so a history that lags a bar
+// behind the live feed can't cause a reload loop.
+export const GAP_RELOAD_MS = 60_000;
+
 // Fold one trade/price tick into the bar list. Returns the bar that changed (new or updated).
 export function applyTick(bars: Bar[], price: number, ts: number, tf: Timeframe): Bar | null {
   const last = bars[bars.length - 1];

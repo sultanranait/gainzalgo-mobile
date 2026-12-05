@@ -77,8 +77,8 @@ function ChartScreen() {
     setTfId(id);
   };
 
-  // Legend follows the crosshair; otherwise the newest bar (or the replay cursor bar).
-  const legendBar = cross ?? (replay.mode === 'idle' ? market.last : (replay.bar ?? market.last));
+  // Legend follows the crosshair, else the replay cursor bar; with neither it shows the live bar itself.
+  const legendBar = cross ?? (replay.mode === 'idle' ? null : replay.bar);
   // While the replay bar shows, the chart ends above it so the logo and time axis stay visible.
   const replayBarShown = replay.mode === 'active' && !replay.barHidden;
 
@@ -92,7 +92,7 @@ function ChartScreen() {
           onOptions={() => setOptionsOpen(true)}
         />
         <View style={s.chartCol}>
-          <Legend tf={tf} bar={legendBar} />
+          <Legend tf={tf} bar={legendBar} latest={market.latest} />
           <View style={[s.chartArea, replayBarShown && { marginBottom: REPLAY_BAR_HEIGHT }]}>
             <ChartView
               ref={chart}
@@ -148,7 +148,7 @@ function ChartScreen() {
           state={alerts.state}
           save={alerts.save}
           toast={toast.show}
-          lastPrice={market.last?.close ?? null}
+          latest={market.latest}
           toastMsg={toast.msg}
         />
       </SafeAreaView>

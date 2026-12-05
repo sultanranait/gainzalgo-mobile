@@ -4,6 +4,7 @@ import { Info, Plug, Search } from 'lucide-react-native';
 import * as Notifications from 'expo-notifications';
 import { TIMEFRAMES, type Timeframe } from '../data/timeframes';
 import { SYMBOL } from '../data/twelvedata';
+import type { Latest } from '../data/useMarket';
 import { STRATEGY, type Signal } from '../alerts/signals';
 import { ensurePushPermission, sendDiscord, sendWebhook } from '../alerts/deliver';
 import { SIDE_OPTIONS, alertTfLabel, hasDestination, type AlertRule, type AlertState, type SideFilter } from '../alerts/types';
@@ -21,7 +22,7 @@ type Props = {
   save: (next: AlertState) => Promise<void>;
   toast: (msg: string) => void;
   toastMsg: string | null;
-  lastPrice: number | null;
+  latest: Latest;
 };
 
 type Tab = 'chart' | 'all' | 'destinations';
@@ -50,7 +51,7 @@ const isHttps = (u: string) => /^https:\/\/\S+$/i.test(u.trim());
 
 // The site's alert manager: "This chart" edits this instrument's rule, "All alerts" lists every
 // instrument's rule, "Destinations" holds where alerts go. Edits stay in a draft until Save.
-export function AlertSheet({ open, onClose, tf, state, save, toast, toastMsg, lastPrice }: Props) {
+export function AlertSheet({ open, onClose, tf, state, save, toast, toastMsg, latest }: Props) {
   const [draft, setDraft] = useState(state);
   const [tab, setTab] = useState<Tab>('chart');
   const [error, setError] = useState<string | null>(null);
@@ -129,7 +130,7 @@ export function AlertSheet({ open, onClose, tf, state, save, toast, toastMsg, la
           />
         ) : null}
         {tab === 'destinations' ? (
-          <Destinations state={state} save={save} toast={toast} lastPrice={lastPrice} tf={tf} />
+          <Destinations state={state} save={save} toast={toast} latest={latest} tf={tf} />
         ) : null}
         {tab === 'chart' && dirty ? (
           <View style={s.saveRow}>
@@ -296,8 +297,8 @@ function AllAlerts({ rules, destinations, onAdd, onChange, onRemove, onSave, goT
   );
 }
 
-function Destinations({ state, save, toast, lastPrice, tf }: {
-  state: AlertState; save: (s: AlertState) => Promise<void>; toast: (m: string) => void; lastPrice: number | null; tf: Timeframe;
+function Destinations({ state, save, toast, latest, tf }: {
+  state: AlertState; save: (s: AlertState) => Promise<void>; toast: (m: string) => void; latest: Latest; tf: Timeframe;
 }) {
   const [push, setPush] = useState<string>('undetermined');
   const [type, setType] = useState<'discord' | 'webhook'>('discord');
@@ -334,7 +335,7 @@ function Destinations({ state, save, toast, lastPrice, tf }: {
   const test = async (t: 'discord' | 'webhook') => {
     const target = state.destinations[key(t)];
     const rule = { ...newRule(SYMBOL, tf.id), id: 'test' };
-    const price = lastPrice ?? 0;
+    const price = latest.get()?.close ?? 0;
     const sig: Signal = { timestamp: Date.now(), side: 'buy', price, tp: price * 1.01, sl: price * 0.99 };
     setBusy(t);
     try {

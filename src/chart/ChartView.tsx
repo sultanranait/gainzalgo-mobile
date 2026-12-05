@@ -1,4 +1,4 @@
-import { forwardRef, useImperativeHandle, useRef } from 'react';
+import { forwardRef, useImperativeHandle, useRef, useState } from 'react';
 import { StyleSheet } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import html from './chartHtml.generated';
@@ -9,6 +9,11 @@ import { colors } from '../theme';
 
 // The package types default P to undefined, which collapses props to never under TS 6.
 const Web = WebView<object>;
+
+// One object for the life of the app: Android reloads the page whenever the source prop is a new
+// object, which would wipe the chart on every re-render (live ticks re-render the screen).
+const SOURCE = { html };
+const ORIGINS = ['*'];
 
 export type ChartHandle = {
   setBars: (bars: Bar[], opts?: { tf?: Timeframe; keepRange?: boolean }) => void;
@@ -30,6 +35,7 @@ export const ChartView = forwardRef<ChartHandle, Props>(function ChartView(
   ref,
 ) {
   const web = useRef<WebView<object>>(null);
+  const [instance, setInstance] = useState(0); // bumped to remount after Android's renderer dies
   const send = (msg: object) => web.current?.injectJavaScript(`window.__cmd(${JSON.stringify(msg)});true;`);
 
   useImperativeHandle(ref, () => ({
@@ -64,10 +70,15 @@ export const ChartView = forwardRef<ChartHandle, Props>(function ChartView(
 
   return (
     <Web
+      key={instance}
       ref={web}
-      source={{ html }}
-      originWhitelist={['*']}
+      source={SOURCE}
+      originWhitelist={ORIGINS}
       onMessage={onMessage}
+      // If the OS kills the page (memory pressure, long time in background), load it again;
+      // the ready handshake then re-sends the bars.
+      onContentProcessDidTerminate={() => web.current?.reload()}
+      onRenderProcessGone={() => setInstance((n) => n + 1)}
       style={styles.web}
       containerStyle={styles.web}
       scrollEnabled={false}

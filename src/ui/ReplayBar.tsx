@@ -7,6 +7,9 @@ import type { Replay } from '../replay/useReplay';
 import { alpha, colors, font } from '../theme';
 
 type Icon = ComponentType<{ size: number; color: string; fill?: string }>;
+
+// 8 top padding + 44 buttons + 8 bottom padding + 1 top border.
+export const REPLAY_BAR_HEIGHT = 61;
 type Menu = { kind: 'speed' | 'interval'; x: number } | null;
 
 // Replay controls, docked to the bottom of the chart like the site's mobile layout.

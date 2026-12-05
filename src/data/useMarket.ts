@@ -5,6 +5,9 @@ import { onPrice as listenPrices, onStatus } from './priceFeed';
 
 const VISIBLE_BARS = 500;
 const MAX_QUEUED = 5000;
+// Redraw the chart and legend at most 5 times a second; ticks in between are folded into the bar.
+// Drawing every tick re-renders the screen and messages the WebView, which slow phones feel.
+const FLUSH_MS = 200;
 
 type Listener = { onBars: (bars: Bar[]) => void; onBar: (bar: Bar) => void };
 
@@ -23,8 +26,18 @@ export function useMarket(tf: Timeframe, listener: Listener) {
     const ctrl = new AbortController();
     let ready = false;
     const queued: Array<[number, number]> = [];
+    let pending: Bar | null = null;
+    let flushTimer: ReturnType<typeof setTimeout> | undefined;
     setLoading(true);
     setError(null);
+
+    const flush = () => {
+      if (!pending) return;
+      const bar = pending;
+      pending = null;
+      setLast(bar);
+      live.current.onBar(bar);
+    };
 
     const onPrice = (price: number, ts: number) => {
       if (!ready) {
@@ -34,8 +47,12 @@ export function useMarket(tf: Timeframe, listener: Listener) {
       }
       const bar = applyTick(bars.current, price, ts, tf);
       if (!bar) return;
-      setLast(bar);
-      live.current.onBar(bar);
+      if (pending && pending.timestamp !== bar.timestamp) flush(); // a new candle: finish drawing the last one
+      pending = bar;
+      flushTimer ??= setTimeout(() => {
+        flushTimer = undefined;
+        flush();
+      }, FLUSH_MS);
     };
     const stopPrices = listenPrices(onPrice);
     const stopStatus = onStatus(setStatus);
@@ -56,6 +73,7 @@ export function useMarket(tf: Timeframe, listener: Listener) {
 
     return () => {
       ctrl.abort();
+      clearTimeout(flushTimer);
       stopPrices();
       stopStatus();
     };

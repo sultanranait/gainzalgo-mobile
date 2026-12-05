@@ -170,34 +170,42 @@
     });
     chart.subscribeAction('onCrosshairChange', function (c) {
       post({ t: 'cross', bar: c && c.kLineData ? c.kLineData : null });
+      // A tap shows the crosshair on the tapped candle; while choosing a replay start that is the pick.
+      if (selecting && c && typeof c.dataIndex === 'number') pickIndex(c.dataIndex);
     });
+    // Also watch raw taps, for taps the crosshair doesn't report. No time limit: on a slow device
+    // touchend can be handled long after the finger lifted, so only movement tells a tap from a drag.
     var el = document.getElementById('chart');
     var start = null;
     el.addEventListener('touchstart', function (e) {
       var p = e.touches[0];
-      start = { x: p.clientX, y: p.clientY, at: Date.now() };
+      start = { x: p.clientX, y: p.clientY };
     }, { passive: true });
     el.addEventListener('touchend', function (e) {
       if (!selecting || !start) return;
       var p = e.changedTouches[0];
       var moved = Math.abs(p.clientX - start.x) + Math.abs(p.clientY - start.y);
-      if (moved > 12 || Date.now() - start.at > 600) return; // a drag, not a tap
-      pick(p.clientX, p.clientY);
+      if (moved > 12) return; // a drag, not a tap
+      pickAt(p.clientX, p.clientY);
     });
     el.addEventListener('click', function (e) {
-      if (selecting && !('ontouchstart' in window)) pick(e.clientX, e.clientY);
+      if (selecting && !('ontouchstart' in window)) pickAt(e.clientX, e.clientY);
     });
     window.addEventListener('resize', function () { chart.resize(); });
     post({ t: 'ready' });
   }
 
-  function pick(x, y) {
+  function pickAt(x, y) {
     var rect = document.getElementById('chart').getBoundingClientRect();
     var pt = chart.convertFromPixel([{ x: x - rect.left, y: y - rect.top }], { paneId: 'candle_pane' });
     var p = Array.isArray(pt) ? pt[0] : pt;
-    if (!p || typeof p.dataIndex !== 'number') return;
-    var index = Math.max(0, Math.min(bars.length - 1, p.dataIndex));
-    post({ t: 'pick', index: index });
+    if (p && typeof p.dataIndex === 'number') pickIndex(p.dataIndex);
+  }
+
+  function pickIndex(dataIndex) {
+    if (!selecting || !bars.length) return;
+    selecting = false; // one pick per selection, whichever signal arrives first
+    post({ t: 'pick', index: Math.max(0, Math.min(bars.length - 1, dataIndex)) });
   }
 
   var handlers = {

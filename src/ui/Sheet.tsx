@@ -87,12 +87,15 @@ export function Sheet({ open, onClose, title, children, footer, scroll = true, o
           style={s.body}
           contentContainerStyle={scroll ? { paddingBottom: 18 + insets.bottom } : undefined}
           keyboardShouldPersistTaps="handled"
+          // iOS: inset the content by the keyboard and keep the focused field visible above it.
+          automaticallyAdjustKeyboardInsets
         >
-          {children}
+          {/* Closed sheets render nothing, so live ticks don't re-render hidden content. */}
+          {mounted ? children : null}
         </Body>
         {footer ? <View style={{ paddingBottom: insets.bottom }}>{footer}</View> : null}
       </Animated.View>
-      {overlay}
+      {mounted ? overlay : null}
     </Modal>
   );
 }

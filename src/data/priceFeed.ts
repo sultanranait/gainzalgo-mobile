@@ -15,6 +15,7 @@ function ensureStarted() {
   stop = streamPrices(
     (p, t) => prices.forEach((l) => l(p, t)),
     (s) => {
+      if (s === status) return; // the socket reports 'live' on every tick; listeners only need changes
       status = s;
       statuses.forEach((l) => l(s));
     },

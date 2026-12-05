@@ -11,7 +11,7 @@ import { useReplay } from './src/replay/useReplay';
 import { ChartOptionsSheet } from './src/ui/ChartOptionsSheet';
 import { Header } from './src/ui/Header';
 import { Legend } from './src/ui/Legend';
-import { ReplayBar } from './src/ui/ReplayBar';
+import { REPLAY_BAR_HEIGHT, ReplayBar } from './src/ui/ReplayBar';
 import { ReplayToast } from './src/ui/ReplayToast';
 import { AlertSheet } from './src/ui/AlertSheet';
 import { Toast, useToast } from './src/ui/Toast';
@@ -79,6 +79,8 @@ function ChartScreen() {
 
   // Legend follows the crosshair; otherwise the newest bar (or the replay cursor bar).
   const legendBar = cross ?? (replay.mode === 'idle' ? market.last : (replay.bar ?? market.last));
+  // While the replay bar shows, the chart ends above it so the logo and time axis stay visible.
+  const replayBarShown = replay.mode === 'active' && !replay.barHidden;
 
   return (
     <View style={s.root}>
@@ -91,7 +93,7 @@ function ChartScreen() {
         />
         <View style={s.chartCol}>
           <Legend tf={tf} bar={legendBar} />
-          <View style={s.chartArea}>
+          <View style={[s.chartArea, replayBarShown && { marginBottom: REPLAY_BAR_HEIGHT }]}>
             <ChartView
               ref={chart}
               timeframe={tf}

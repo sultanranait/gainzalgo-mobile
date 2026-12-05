@@ -125,7 +125,6 @@ export function AlertSheet({ open, onClose, tf, state, save, toast, toastMsg, la
             onChange={upsert}
             onRemove={(id) => setDraft((d) => ({ ...d, rules: d.rules.filter((r) => r.id !== id) }))}
             onSave={onSave}
-            canSave={dirty}
             goTo={setTab}
           />
         ) : null}
@@ -209,10 +208,10 @@ function ThisChart({ rule, tf, destinations, onChange, goTo }: {
   );
 }
 
-function AllAlerts({ rules, destinations, onAdd, onChange, onRemove, onSave, canSave, goTo }: {
+function AllAlerts({ rules, destinations, onAdd, onChange, onRemove, onSave, goTo }: {
   rules: AlertRule[]; destinations: Dest; onAdd: (instrument: string) => void;
   onChange: (instrument: string, p: Partial<AlertRule>) => void; onRemove: (id: string) => void;
-  onSave: () => void; canSave: boolean; goTo: (t: Tab) => void;
+  onSave: () => void; goTo: (t: Tab) => void;
 }) {
   const [query, setQuery] = useState('');
   const q = query.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -287,7 +286,8 @@ function AllAlerts({ rules, destinations, onAdd, onChange, onRemove, onSave, can
         <Text style={s.count}>
           {rules.length} / {MAX_INSTRUMENTS} instruments
         </Text>
-        <Button label="Save" onPress={onSave} disabled={!canSave} />
+        {/* Always bright, like the site's; saving with no changes just confirms. */}
+        <Button label="Save" onPress={onSave} />
       </View>
     </>
   );

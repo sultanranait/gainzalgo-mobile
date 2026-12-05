@@ -19,7 +19,7 @@ export type ChartHandle = {
   setBars: (bars: Bar[], opts?: { tf?: Timeframe; keepRange?: boolean }) => void;
   updateBar: (bar: Bar) => void;
   setSelecting: (on: boolean) => void;
-  setCountdown: (on: boolean) => void;
+  setReplay: (on: boolean) => void;
   setSignals: (list: { timestamp: number; side: 'buy' | 'sell'; tp: number; sl: number }[]) => void;
 };
 
@@ -48,7 +48,7 @@ export const ChartView = forwardRef<ChartHandle, Props>(function ChartView(
       }),
     updateBar: (bar) => send({ t: 'bar', bar }),
     setSelecting: (on) => send({ t: 'selecting', on }),
-    setCountdown: (on) => send({ t: 'countdown', on }),
+    setReplay: (on) => send({ t: 'replay', on }),
     setSignals: (list) => send({ t: 'signals', list }),
   }));
 

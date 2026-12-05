@@ -9,7 +9,7 @@ export function ReplayToast({ onCancel }: { onCancel: () => void }) {
       <View style={s.toast} accessibilityLiveRegion="polite">
         <Scissors size={12} color={colors.accent} />
         <Text style={s.text}>Click a candle to start replay from there</Text>
-        <Pressable onPress={onCancel} accessibilityRole="button" hitSlop={10}>
+        <Pressable onPress={onCancel} accessibilityRole="button" hitSlop={10} style={s.cancelWrap}>
           <Text style={s.cancel}>Esc to cancel</Text>
         </Pressable>
       </View>
@@ -32,5 +32,7 @@ const s = StyleSheet.create({
     backgroundColor: alpha(colors.bg, 0.9),
   },
   text: { flexShrink: 1, color: colors.text, fontFamily: font.medium, fontSize: 12, lineHeight: 16 },
+  // Both texts shrink, like CSS flex items on the site, so "Esc to cancel" wraps too.
+  cancelWrap: { flexShrink: 1 },
   cancel: { color: colors.muted, fontFamily: font.medium, fontSize: 12, lineHeight: 16, textDecorationLine: 'underline', marginLeft: 4 },
 });

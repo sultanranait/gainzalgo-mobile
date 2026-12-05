@@ -16,7 +16,7 @@
   var periodMs = 60000;
   var liveCallback = null;
   var selecting = false;
-  var countdownOn = true;
+  var replayCloseAt = 0; // while replaying: when the live candle closes (the site keeps its countdown running)
   var keepRange = null;
   var signals = {}; // timestamp -> { side, tp, sl }
 
@@ -74,8 +74,14 @@
   }
 
   function countdown(last) {
-    if (!countdownOn || !last) return '';
-    var left = Math.max(0, Math.floor((last.timestamp + periodMs - Date.now()) / 1000));
+    if (!last) return '';
+    var now = Date.now();
+    var closeAt = last.timestamp + periodMs;
+    if (replayCloseAt) {
+      while (replayCloseAt <= now) replayCloseAt += periodMs; // live candles keep closing during a replay
+      closeAt = replayCloseAt;
+    }
+    var left = Math.max(0, Math.floor((closeAt - now) / 1000));
     var h = Math.floor(left / 3600);
     var m = Math.floor((left % 3600) / 60);
     var s = left % 60;
@@ -115,7 +121,7 @@
               paddingLeft: 4, paddingRight: 4, paddingTop: 3, paddingBottom: 2, borderRadius: 2,
             },
             extendTexts: [{
-              show: countdownOn, position: 'below_price', updateInterval: 1000,
+              show: true, position: 'below_price', updateInterval: 1000,
               color: '#0a0a0d', family: MONO, size: 11, weight: 400,
               paddingLeft: 4, paddingRight: 4, paddingTop: 2, paddingBottom: 3, borderRadius: 2,
               style: 'fill', borderStyle: 'solid', borderSize: 0, borderDashedValue: [2, 2], borderColor: 'transparent',
@@ -168,10 +174,11 @@
       subscribeBar: function (p) { liveCallback = p.callback; },
       unsubscribeBar: function () { liveCallback = null; },
     });
-    chart.subscribeAction('onCrosshairChange', function (c) {
-      post({ t: 'cross', bar: c && c.kLineData ? c.kLineData : null });
+    chart.subscribeAction('onCrosshairChange', function () {
+      var c = crosshair();
+      post({ t: 'cross', bar: c ? c.kLineData : null });
       // A tap shows the crosshair on the tapped candle; while choosing a replay start that is the pick.
-      if (selecting && c && typeof c.dataIndex === 'number') pickIndex(c.dataIndex);
+      if (selecting && c) pickIndex(c.dataIndex);
     });
     // Also watch raw taps, for taps the crosshair doesn't report. No time limit: on a slow device
     // touchend can be handled long after the finger lifted, so only movement tells a tap from a drag.
@@ -182,6 +189,11 @@
       start = { x: p.clientX, y: p.clientY };
     }, { passive: true });
     el.addEventListener('touchend', function (e) {
+      // A touch away from the crosshair hides it without an onCrosshairChange; send the legend the result.
+      setTimeout(function () {
+        var c = crosshair();
+        post({ t: 'cross', bar: c ? c.kLineData : null });
+      }, 0);
       if (!selecting || !start) return;
       var p = e.changedTouches[0];
       var moved = Math.abs(p.clientX - start.x) + Math.abs(p.clientY - start.y);
@@ -195,6 +207,13 @@
     post({ t: 'ready' });
   }
 
+  // onCrosshairChange only passes {x, y, paneId}; the candle under it is resolved in the chart store.
+  // shortcut: getChartStore is internal (klinecharts is pinned at 10.0.2); recheck it on upgrade.
+  function crosshair() {
+    var c = chart.getChartStore().getCrosshair();
+    return c && typeof c.paneId === 'string' && c.kLineData ? c : null;
+  }
+
   function pickAt(x, y) {
     var rect = document.getElementById('chart').getBoundingClientRect();
     var pt = chart.convertFromPixel([{ x: x - rect.left, y: y - rect.top }], { paneId: 'candle_pane' });
@@ -206,6 +225,12 @@
     if (!selecting || !bars.length) return;
     selecting = false; // one pick per selection, whichever signal arrives first
     post({ t: 'pick', index: Math.max(0, Math.min(bars.length - 1, dataIndex)) });
+    // Drop the tap's crosshair so the legend follows the replay instead of the tapped candle. Deferred:
+    // klinecharts handles the same touchend on the document afterwards and would pin it again.
+    setTimeout(function () {
+      chart.executeAction('onCrosshairChange', null);
+      post({ t: 'cross', bar: null });
+    }, 0);
   }
 
   var handlers = {
@@ -234,9 +259,10 @@
       m.list.forEach(function (sg) { signals[sg.timestamp] = sg; });
       chart.resize(); // cheapest public call that repaints every pane
     },
-    countdown: function (m) {
-      countdownOn = m.on;
-      chart.setStyles(styles()); // arrays are replaced on merge, so resend the full style
+    // Sent before the replay's bars, so the last bar here is still the live one.
+    replay: function (m) {
+      var last = bars[bars.length - 1];
+      replayCloseAt = m.on && last ? last.timestamp + periodMs : 0;
     },
   };
 

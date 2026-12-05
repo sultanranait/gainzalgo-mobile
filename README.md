@@ -96,7 +96,8 @@ Replay follows the website's behavior:
 - **Update interval**: how each new candle forms.
   - *150ms, 350ms, 650ms, 1 tick*: an animated approximation.
   - *Real lower timeframe* (e.g. 1m inside a 15m candle): the candle is built from actual sub-bars, taking longer the more there are (1.1 s to 9 s). If there is no sub-bar data, it falls back to the approximation and the interval button shows a "~" mark.
-- **During replay** live ticks are held back from the chart, the countdown is hidden and the legend follows the replayed candle.
+- **During replay** live ticks are held back from the chart and the legend follows the replayed candle. As on the site, the countdown under the price keeps counting down the live candle.
+- **One deliberate difference**: on the site the replay bar covers the bottom of the chart, including the logo and time axis. Here the chart ends above the bar so both stay visible.
 
 ### Alerts
 

@@ -180,7 +180,7 @@ export function useReplay(chart: RefObject<ChartHandle | null>, liveBars: RefObj
     setTotal(tl.length);
     setMode('active');
     chart.current?.setSelecting(false);
-    chart.current?.setCountdown(false);
+    chart.current?.setReplay(true);
     chart.current?.setBars(tl.slice(0, pos.current + 1));
     setShown(null);
   }, [liveBars]);
@@ -222,7 +222,7 @@ export function useReplay(chart: RefObject<ChartHandle | null>, liveBars: RefObj
     setShown(null);
     setMode('idle');
     chart.current?.setSelecting(false);
-    chart.current?.setCountdown(true);
+    chart.current?.setReplay(false);
     chart.current?.setBars(liveBars.current.slice());
   }, [stopTimer, liveBars]);
 

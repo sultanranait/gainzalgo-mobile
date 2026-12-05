@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { Animated, Dimensions, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Animated, Dimensions, Keyboard, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { X } from 'lucide-react-native';
 import { colors, font } from '../theme';
@@ -25,6 +25,7 @@ export function Sheet({ open, onClose, title, children, footer, scroll = true, o
   const [mounted, setMounted] = useState(open);
   const y = useRef(new Animated.Value(SCREEN_H)).current;
   const fade = useRef(new Animated.Value(0)).current;
+  const keyboard = useAndroidKeyboard();
 
   useEffect(() => {
     if (open) {
@@ -66,6 +67,9 @@ export function Sheet({ open, onClose, title, children, footer, scroll = true, o
         style={[
           s.sheet,
           { [fullHeight ? 'height' : 'maxHeight']: SCREEN_H - Math.max(fullHeight ? 87 : 96, insets.top + 40) },
+          // Android: the keyboard covers the sheet instead of resizing it. Lift the content above it; the
+          // scroll view then keeps the focused field in view. The reported height leaves out the nav bar.
+          keyboard > 0 && { paddingBottom: keyboard + insets.bottom },
           { transform: [{ translateY: y }] },
         ]}
         accessibilityViewIsModal
@@ -125,6 +129,20 @@ const s = StyleSheet.create({
   body: { paddingHorizontal: 16 },
   close: { alignSelf: 'flex-end', marginRight: 16, marginBottom: 12, width: 20, height: 20, alignItems: 'center', justifyContent: 'center' },
 });
+
+function useAndroidKeyboard() {
+  const [height, setHeight] = useState(0);
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const show = Keyboard.addListener('keyboardDidShow', (e) => setHeight(e.endCoordinates.height));
+    const hide = Keyboard.addListener('keyboardDidHide', () => setHeight(0));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
+  return height;
+}
 
 // Shared pieces for sheet content.
 export function SectionLabel({ children, first }: { children: string; first?: boolean }) {

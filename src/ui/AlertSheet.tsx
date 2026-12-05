@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Info, Plug, Search } from 'lucide-react-native';
 import * as Notifications from 'expo-notifications';
@@ -214,6 +214,7 @@ function AllAlerts({ rules, destinations, onAdd, onChange, onRemove, onSave, goT
   onSave: () => void; goTo: (t: Tab) => void;
 }) {
   const [query, setQuery] = useState('');
+  const queryInput = useRef<ComponentRef<typeof TextInput>>(null);
   const q = query.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
   const results = q ? INSTRUMENTS.filter((i) => i.symbol.replace('/', '').includes(q)) : [];
   return (
@@ -222,7 +223,8 @@ function AllAlerts({ rules, destinations, onAdd, onChange, onRemove, onSave, goT
         <View style={s.search}>
           <Search size={14} color={colors.muted} />
           <TextInput
-            value={query}
+            // Uncontrolled: live ticks re-render this sheet, and a controlled input can drop fast keystrokes.
+            ref={queryInput}
             onChangeText={setQuery}
             placeholder="Type a symbol, e.g. BTC"
             placeholderTextColor={colors.muted}
@@ -241,6 +243,7 @@ function AllAlerts({ rules, destinations, onAdd, onChange, onRemove, onSave, goT
               onPress={() => {
                 onAdd(i.symbol);
                 setQuery('');
+                queryInput.current?.clear();
               }}
               accessibilityRole="button"
               style={s.result}
@@ -299,6 +302,7 @@ function Destinations({ state, save, toast, lastPrice, tf }: {
   const [push, setPush] = useState<string>('undetermined');
   const [type, setType] = useState<'discord' | 'webhook'>('discord');
   const [url, setUrl] = useState('');
+  const urlInput = useRef<ComponentRef<typeof TextInput>>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -313,6 +317,7 @@ function Destinations({ state, save, toast, lastPrice, tf }: {
     if (!isHttps(url)) return setMsg('Use an https:// URL.');
     await save({ ...state, destinations: { ...state.destinations, [key(type)]: url.trim() } });
     setUrl('');
+    urlInput.current?.clear();
     setMsg(null);
     toast('Destination added.');
   };
@@ -322,6 +327,7 @@ function Destinations({ state, save, toast, lastPrice, tf }: {
       rules: state.rules.map((r) => ({ ...r, ...off(t) })),
       destinations: { ...state.destinations, [key(t)]: '' },
     });
+    setMsg(null); // a test result for a removed destination no longer applies
     toast('Destination removed.');
   };
 
@@ -385,7 +391,7 @@ function Destinations({ state, save, toast, lastPrice, tf }: {
       </Field>
       <Field label={type === 'discord' ? 'Discord webhook URL' : 'HTTPS webhook URL'} extra={<InfoDot />}>
         <TextInput
-          value={url}
+          ref={urlInput} // uncontrolled, like the search field
           onChangeText={setUrl}
           placeholder={type === 'discord' ? 'https://discord.com/api/webhooks/...' : 'https://example.com/hooks/gainzalgo'}
           placeholderTextColor={colors.muted}

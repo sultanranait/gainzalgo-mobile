@@ -2,7 +2,7 @@
 
 A React Native CLI app for Android and iOS with three things from the gainzalgo.com chart page, built to match its current mobile view:
 
-1. **One live chart**: BTC/USD, every timeframe from 1m to 12M. No login.
+1. **One live chart**: BTC/USD by default, every timeframe from 1m to 12M. Tap the pair to switch to EUR/USD, gold (XAU/USD) or Apple (AAPL). No login.
 2. **Replay**: pick a candle, then play the market forward from it.
 3. **Alerts**: get a push, Discord or webhook message when a strategy prints a BUY or SELL.
 
@@ -16,8 +16,9 @@ A React Native CLI app for Android and iOS with three things from the gainzalgo.
 - **Live**: WebSocket price stream (`wss://ws.twelvedata.com/v1/quotes/price`). Each tick updates the current candle, and a new candle opens on the bar boundary.
 - **Gaps**: if the phone sleeps or loses its connection long enough to miss whole candles, the next tick reloads history, so the chart has no holes and alerts are never computed across one.
 - **Venue**: Coinbase Pro, the same venue gainzalgo.com charts BTC/USD from, so prices line up with the site.
+- **Pairs**: the free plan's WebSocket streams only a few trial symbols live and rejects ETH/USD and other crypto pairs. The pair picker offers the ones that stream: BTC/USD, EUR/USD, XAU/USD and AAPL. AAPL moves only during US market hours, and forex and gold pause at the weekend.
 
-Twelve Data has no volume for this pair, so the app has no volume pane. It has no 1-second bars either, so the site's 1s timeframe is left out.
+Twelve Data has no volume for BTC/USD, so the app has no volume pane. It has no 1-second bars either, so the site's 1s timeframe is left out.
 
 ## Run it
 
@@ -79,7 +80,7 @@ These cover replay timing and candle formation, timeframe resampling, live-tick 
 App.tsx                      screen: header, legend, chart, sheets
 src/chart/web/bridge.js      runs inside the WebView: draws, reports taps and crosshair
 src/chart/ChartView.tsx      WebView host + typed commands (setBars, updateBar, setSignals…)
-src/data/                    Twelve Data client, shared price feed, timeframe math
+src/data/                    pairs, Twelve Data client, shared price feed, timeframe math
 src/replay/                  formation rules (pure, tested) + useReplay state machine
 src/alerts/                  signal detection, rule storage, delivery
 src/ui/                      header, legend, sheets, replay bar, alert manager
@@ -113,7 +114,7 @@ The indicators are proprietary, so this demo uses a transparent stand-in strateg
 
 The alert manager (*Chart options → Add alert*) has the site's three tabs:
 
-- **This chart**: the alert for BTC/USD. Pick a timeframe, which signals to act on (*Buy and Sell / Buy / Sell*) and where to send them.
+- **This chart**: the alert for the charted pair. Pick a timeframe, which signals to act on (*Buy and Sell / Buy / Sell*) and where to send them.
 - **All alerts**: add an instrument, and edit each alert's timeframe, strategy, side and destinations. A counter shows "n / 20 instruments".
 - **Destinations**:
   - *Push* (a notification on this phone) stands in for the site's email, which needs a server.
@@ -125,4 +126,4 @@ Limit: alerts are checked on the phone, so they fire while the app is open (fore
 
 ### Not included
 
-These are site features outside the brief: instrument search, drawing tools, indicators menu, chart type and settings, screener, notes, layouts, sharing and account. The header keeps the site's *Home* pill, which opens gainzalgo.com.
+These are site features outside the brief: full instrument search (the picker lists the four pairs above), drawing tools, indicators menu, chart type and settings, screener, notes, layouts, sharing and account. The header keeps the site's *Home* pill, which opens gainzalgo.com.

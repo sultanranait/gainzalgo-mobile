@@ -16,9 +16,9 @@ import { TIMEFRAMES } from '../data/timeframes';
 
 export type ReplayMode = 'idle' | 'selecting' | 'active';
 
-type SubCache = { granularity: Granularity; from: number; to: number; bars: Promise<Bar[]> };
+type SubCache = { symbol: string; granularity: Granularity; from: number; to: number; bars: Promise<Bar[]> };
 
-export function useReplay(chart: RefObject<ChartHandle | null>, liveBars: RefObject<Bar[]>, tf: Timeframe) {
+export function useReplay(chart: RefObject<ChartHandle | null>, liveBars: RefObject<Bar[]>, tf: Timeframe, symbol: string) {
   const [mode, setModeState] = useState<ReplayMode>('idle');
   const [playing, setPlaying] = useState(false);
   const [cursor, setCursor] = useState(0);
@@ -71,12 +71,12 @@ export function useReplay(chart: RefObject<ChartHandle | null>, liveBars: RefObj
   const subBarsFor = async (bar: Bar, next: Bar | undefined, g: Granularity): Promise<Bar[] | null> => {
     const end = next?.timestamp ?? bar.timestamp + periodMs(tf);
     let c = subCache.current;
-    if (!c || c.granularity !== g || bar.timestamp < c.from || end > c.to) {
+    if (!c || c.symbol !== symbol || c.granularity !== g || bar.timestamp < c.from || end > c.to) {
       const subTf = tfById(g);
       const unitMs = periodMs(subTf) / subTf.factor;
       const to = Math.min(Date.now(), bar.timestamp + 4999 * unitMs);
-      const bars = fetchBars(subTf.source, 5000, { startMs: bar.timestamp, endMs: to }).then((src) => resample(src, subTf));
-      const entry: SubCache = { granularity: g, from: bar.timestamp, to, bars };
+      const bars = fetchBars(symbol, subTf.source, 5000, { startMs: bar.timestamp, endMs: to }).then((src) => resample(src, subTf));
+      const entry: SubCache = { symbol, granularity: g, from: bar.timestamp, to, bars };
       subCache.current = c = entry;
       bars.catch(() => {
         if (subCache.current === entry) subCache.current = null; // let a later bar try again

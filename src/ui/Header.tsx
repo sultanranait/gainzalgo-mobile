@@ -2,10 +2,12 @@ import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-na
 import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { ChevronDown, Ellipsis, House } from 'lucide-react-native';
 import { QUICK_TIMEFRAMES, tfById, type Timeframe } from '../data/timeframes';
-import { SYMBOL } from '../data/twelvedata';
+import { instrumentFor } from '../data/instruments';
 import { alpha, colors, font } from '../theme';
 
 type Props = {
+  symbol: string;
+  onInstrument: () => void;
   tf: Timeframe;
   onTimeframe: (id: string) => void;
   onMoreTimeframes: () => void;
@@ -13,7 +15,7 @@ type Props = {
 };
 
 // Chart toolbar from gainzalgo.com's mobile chart: instrument, timeframe group, Chart options.
-export function Header({ tf, onTimeframe, onMoreTimeframes, onOptions }: Props) {
+export function Header({ symbol, onInstrument, tf, onTimeframe, onMoreTimeframes, onOptions }: Props) {
   const quick = QUICK_TIMEFRAMES.includes(tf.id) ? QUICK_TIMEFRAMES : [...QUICK_TIMEFRAMES, tf.id];
   return (
     <View style={s.bar}>
@@ -27,13 +29,18 @@ export function Header({ tf, onTimeframe, onMoreTimeframes, onOptions }: Props) 
           <House size={16} color={colors.muted} />
           <Text style={s.homeText}>Home</Text>
         </Pressable>
-        <View style={s.instrument} accessibilityRole="text" accessibilityLabel={`Instrument ${SYMBOL}`}>
+        <Pressable
+          onPress={onInstrument}
+          accessibilityRole="button"
+          accessibilityLabel={`Instrument ${symbol}. Change instrument`}
+          style={s.instrument}
+        >
           <View style={s.logo}>
-            <BtcLogo />
+            <InstrumentLogo symbol={symbol} />
           </View>
-          <Text style={s.symbol}>{SYMBOL}</Text>
+          <Text style={s.symbol}>{symbol}</Text>
           <ChevronDown size={16} color={colors.muted} />
-        </View>
+        </Pressable>
         <View style={s.divider} />
         <View style={s.tfGroup} accessibilityRole="radiogroup" accessibilityLabel="Timeframe">
           {quick.map((id) => {
@@ -81,6 +88,17 @@ export function Header({ tf, onTimeframe, onMoreTimeframes, onOptions }: Props) 
   );
 }
 
+// BTC keeps its mark; the other instruments get a badge in their color.
+export function InstrumentLogo({ symbol, size = 20 }: { symbol: string; size?: number }) {
+  const i = instrumentFor(symbol);
+  if (i.symbol === 'BTC/USD') return <BtcLogo size={size} />;
+  return (
+    <View style={[s.badge, { width: size, height: size, borderRadius: size / 2, backgroundColor: i.color }]}>
+      <Text style={[s.badgeText, { fontSize: size * (i.glyph.length > 1 ? 0.42 : 0.55) }]}>{i.glyph}</Text>
+    </View>
+  );
+}
+
 export function BtcLogo({ size = 20 }: { size?: number }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 32 32">
@@ -123,6 +141,8 @@ const s = StyleSheet.create({
     overflow: 'hidden',
   },
   symbol: { color: colors.text, fontFamily: font.semibold, fontSize: 16, letterSpacing: -0.4, lineHeight: 24 },
+  badge: { alignItems: 'center', justifyContent: 'center' },
+  badgeText: { color: '#fff', fontFamily: font.bold, includeFontPadding: false },
   divider: { width: 1, height: 16, backgroundColor: alpha(colors.border, 0.7), marginHorizontal: 2 },
   tfGroup: {
     flexDirection: 'row',

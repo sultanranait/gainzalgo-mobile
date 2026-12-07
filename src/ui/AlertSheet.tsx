@@ -3,13 +3,13 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Info, Plug, Search } from 'lucide-react-native';
 import Notifications from '../../specs/NativeLocalNotifications';
 import { TIMEFRAMES, type Timeframe } from '../data/timeframes';
-import { SYMBOL } from '../data/twelvedata';
+import { INSTRUMENTS } from '../data/instruments';
 import type { Latest } from '../data/useMarket';
 import { STRATEGY, type Signal } from '../alerts/signals';
 import { ensurePushPermission, sendDiscord, sendWebhook } from '../alerts/deliver';
 import { SIDE_OPTIONS, alertTfLabel, hasDestination, type AlertRule, type AlertState, type SideFilter } from '../alerts/types';
 import { alpha, colors, font } from '../theme';
-import { BtcLogo } from './Header';
+import { InstrumentLogo } from './Header';
 import { Button, Confirm, Field, Link, Select, Tabs, Toggle } from './controls';
 import { Sheet } from './Sheet';
 import { Toast } from './Toast';
@@ -23,6 +23,7 @@ type Props = {
   toast: (msg: string) => void;
   toastMsg: string | null;
   latest: Latest;
+  symbol: string; // the charted instrument
 };
 
 type Tab = 'chart' | 'all' | 'destinations';
@@ -34,7 +35,6 @@ const TABS: { value: Tab; label: string }[] = [
 const MAX_INSTRUMENTS = 20;
 const TF_OPTIONS = TIMEFRAMES.map((t) => ({ value: t.id, label: alertTfLabel(t) }));
 const STRATEGY_OPTIONS = [{ value: STRATEGY.id, label: STRATEGY.label }];
-const INSTRUMENTS = [{ symbol: SYMBOL, type: 'crypto' }]; // the one pair this app charts
 
 const newRule = (instrument: string, timeframe: string): AlertRule => ({
   id: `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
@@ -51,7 +51,7 @@ const isHttps = (u: string) => /^https:\/\/\S+$/i.test(u.trim());
 
 // The site's alert manager: "This chart" edits this instrument's rule, "All alerts" lists every
 // instrument's rule, "Destinations" holds where alerts go. Edits stay in a draft until Save.
-export function AlertSheet({ open, onClose, tf, state, save, toast, toastMsg, latest }: Props) {
+export function AlertSheet({ open, onClose, tf, state, save, toast, toastMsg, latest, symbol }: Props) {
   const [draft, setDraft] = useState(state);
   const [tab, setTab] = useState<Tab>('chart');
   const [error, setError] = useState<string | null>(null);
@@ -104,17 +104,17 @@ export function AlertSheet({ open, onClose, tf, state, save, toast, toastMsg, la
       onClose={close}
       closeButton
       fullHeight
-      title={`Alert: ${STRATEGY.label} on ${SYMBOL}`}
+      title={`Alert: ${STRATEGY.label} on ${symbol}`}
       overlay={<Toast msg={toastMsg} />}
     >
       <View style={s.stack}>
         <Tabs value={tab} options={TABS} onChange={setTab} label="Alert manager" />
         {tab === 'chart' ? (
           <ThisChart
-            rule={draft.rules.find((r) => r.instrument === SYMBOL)}
+            rule={draft.rules.find((r) => r.instrument === symbol)}
             tf={tf}
             destinations={draft.destinations}
-            onChange={(p) => upsert(SYMBOL, p)}
+            onChange={(p) => upsert(symbol, p)}
             goTo={setTab}
           />
         ) : null}
@@ -130,7 +130,7 @@ export function AlertSheet({ open, onClose, tf, state, save, toast, toastMsg, la
           />
         ) : null}
         {tab === 'destinations' ? (
-          <Destinations state={state} save={save} toast={toast} latest={latest} tf={tf} />
+          <Destinations state={state} save={save} toast={toast} latest={latest} tf={tf} symbol={symbol} />
         ) : null}
         {tab === 'chart' && dirty ? (
           <View style={s.saveRow}>
@@ -217,7 +217,7 @@ function AllAlerts({ rules, destinations, onAdd, onChange, onRemove, onSave, goT
   const [query, setQuery] = useState('');
   const queryInput = useRef<ComponentRef<typeof TextInput>>(null);
   const q = query.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
-  const results = q ? INSTRUMENTS.filter((i) => i.symbol.replace('/', '').includes(q)) : [];
+  const results = q ? INSTRUMENTS.filter((i) => (i.symbol + i.name).toUpperCase().replace(/[^A-Z0-9]/g, '').includes(q)) : [];
   return (
     <>
       <Field label="Add instrument">
@@ -250,7 +250,7 @@ function AllAlerts({ rules, destinations, onAdd, onChange, onRemove, onSave, goT
               style={s.result}
             >
               <View style={s.logo}>
-                <BtcLogo size={24} />
+                <InstrumentLogo symbol={i.symbol} size={24} />
               </View>
               <Text style={s.resultSymbol}>{i.symbol}</Text>
               <Text style={s.resultType}>{i.type}</Text>
@@ -265,7 +265,7 @@ function AllAlerts({ rules, destinations, onAdd, onChange, onRemove, onSave, goT
           <View key={r.id} style={s.card}>
             <View style={s.cardHead}>
               <View style={s.logo}>
-                <BtcLogo size={24} />
+                <InstrumentLogo symbol={r.instrument} size={24} />
               </View>
               <Text style={s.cardSymbol}>{r.instrument}</Text>
               <View style={{ flex: 1 }} />
@@ -297,8 +297,9 @@ function AllAlerts({ rules, destinations, onAdd, onChange, onRemove, onSave, goT
   );
 }
 
-function Destinations({ state, save, toast, latest, tf }: {
+function Destinations({ state, save, toast, latest, tf, symbol }: {
   state: AlertState; save: (s: AlertState) => Promise<void>; toast: (m: string) => void; latest: Latest; tf: Timeframe;
+  symbol: string;
 }) {
   const [push, setPush] = useState<string>('undetermined');
   const [type, setType] = useState<'discord' | 'webhook'>('discord');
@@ -334,7 +335,7 @@ function Destinations({ state, save, toast, latest, tf }: {
 
   const test = async (t: 'discord' | 'webhook') => {
     const target = state.destinations[key(t)];
-    const rule = { ...newRule(SYMBOL, tf.id), id: 'test' };
+    const rule = { ...newRule(symbol, tf.id), id: 'test' };
     const price = latest.get()?.close ?? 0;
     const sig: Signal = { timestamp: Date.now(), side: 'buy', price, tp: price * 1.01, sl: price * 0.99 };
     setBusy(t);

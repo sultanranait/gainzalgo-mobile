@@ -1,12 +1,9 @@
 import type { Bar } from './timeframes';
+import { instrumentFor } from './instruments.ts';
 
 // Twelve Data: REST for history, WebSocket for live prices. https://twelvedata.com/docs
 const REST = 'https://api.twelvedata.com';
 const WS = 'wss://ws.twelvedata.com/v1/quotes/price';
-
-export const SYMBOL = 'BTC/USD';
-export const EXCHANGE = 'Coinbase Pro'; // same venue gainzalgo.com charts BTC/USD from
-export const PRICE_PRECISION = 2;
 
 const apiKey = () => process.env.TWELVE_DATA_API_KEY ?? ''; // inlined from .env by babel.config.js
 export const hasApiKey = () => apiKey().length > 0;
@@ -22,13 +19,15 @@ export function parseUtc(datetime: string): number {
 const fmtUtc = (ms: number) => new Date(ms).toISOString().slice(0, 19).replace('T', ' ');
 
 export async function fetchBars(
+  symbol: string,
   interval: string,
   outputsize: number,
   opts: { startMs?: number; endMs?: number; signal?: AbortSignal } = {},
 ): Promise<Bar[]> {
+  const { exchange } = instrumentFor(symbol);
   const q = new URLSearchParams({
-    symbol: SYMBOL,
-    exchange: EXCHANGE,
+    symbol,
+    ...(exchange ? { exchange } : {}),
     interval,
     outputsize: String(Math.min(5000, outputsize)),
     timezone: 'UTC',
@@ -107,11 +106,12 @@ export function wait(ms: number, signal?: AbortSignal) {
 
 export type PriceStatus = 'connecting' | 'live' | 'offline';
 
-// Live price stream with heartbeat and reconnect. Returns a stop function.
+// Live prices for every symbol that `symbols()` lists, with heartbeat and reconnect.
 export function streamPrices(
-  onPrice: (price: number, tsMs: number) => void,
+  symbols: () => string[],
+  onPrice: (symbol: string, price: number, tsMs: number) => void,
   onStatus: (s: PriceStatus) => void,
-): () => void {
+) {
   let ws: WebSocket | null = null;
   let heartbeat: ReturnType<typeof setInterval> | undefined;
   let retry: ReturnType<typeof setTimeout> | undefined;
@@ -122,7 +122,11 @@ export function streamPrices(
     onStatus('connecting');
     ws = new WebSocket(`${WS}?apikey=${encodeURIComponent(apiKey())}`);
     ws.onopen = () => {
-      ws?.send(JSON.stringify({ action: 'subscribe', params: { symbols: [{ symbol: SYMBOL, exchange: EXCHANGE }] } }));
+      const list = symbols().map((symbol) => {
+        const { exchange } = instrumentFor(symbol);
+        return exchange ? { symbol, exchange } : { symbol };
+      });
+      if (list.length) ws?.send(JSON.stringify({ action: 'subscribe', params: { symbols: list } }));
       heartbeat = setInterval(() => ws?.send(JSON.stringify({ action: 'heartbeat' })), 10_000);
     };
     ws.onmessage = (e) => {
@@ -130,7 +134,7 @@ export function streamPrices(
       if (m.event === 'price' && typeof m.price === 'number') {
         attempt = 0;
         onStatus('live');
-        onPrice(m.price, m.timestamp * 1000);
+        onPrice(m.symbol, m.price, m.timestamp * 1000);
       }
     };
     ws.onclose = () => {
@@ -143,10 +147,18 @@ export function streamPrices(
   };
 
   connect();
-  return () => {
-    stopped = true;
-    clearInterval(heartbeat);
-    clearTimeout(retry);
-    ws?.close();
+  return {
+    stop: () => {
+      stopped = true;
+      clearInterval(heartbeat);
+      clearTimeout(retry);
+      ws?.close();
+    },
+    // A symbol listed after the socket opened: reconnect, and onopen subscribes the whole list.
+    resubscribe: () => {
+      if (ws?.readyState !== WebSocket.OPEN) return; // still connecting: onopen will include it
+      attempt = 0;
+      ws.close();
+    },
   };
 }

@@ -2,17 +2,17 @@ import { useSyncExternalStore } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { Bar, Timeframe } from '../data/timeframes';
 import type { Latest } from '../data/useMarket';
-import { PRICE_PRECISION } from '../data/twelvedata';
+import { formatPrice } from '../data/instruments';
 import { colors, font } from '../theme';
 
 // Inter 11px tabular digits: one "ch" is ~6.94pt. The site sizes values in ch and right-aligns them.
 const CH = 6.94;
 
 // OHLC status line above the chart: the given bar (crosshair or replay), else the latest live bar.
-export function Legend({ tf, bar: shown, latest }: { tf: Timeframe; bar: Bar | null; latest: Latest }) {
+export function Legend({ symbol, tf, bar: shown, latest }: { symbol: string; tf: Timeframe; bar: Bar | null; latest: Latest }) {
   const live = useSyncExternalStore(latest.subscribe, latest.get);
   const bar = shown ?? live;
-  const f = (n: number) => n.toFixed(PRICE_PRECISION);
+  const f = (n: number) => formatPrice(symbol, n);
   const change = bar ? bar.close - bar.open : 0;
   const pct = bar && bar.open ? (change / bar.open) * 100 : 0;
   const tone = { color: change >= 0 ? colors.up : colors.down };

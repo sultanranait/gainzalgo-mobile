@@ -1,4 +1,5 @@
 import Notifications from '../../specs/NativeLocalNotifications';
+import { formatPrice } from '../data/instruments';
 import { tfById } from '../data/timeframes';
 import { STRATEGY, type Signal } from './signals';
 import type { AlertRule, Destinations } from './types';
@@ -28,8 +29,8 @@ export function payload(rule: AlertRule, signal: Signal, event: Event = 'signal.
     timeframe: tfById(rule.timeframe).label,
     side: signal.side,
     price: signal.price,
-    tp: +signal.tp.toFixed(2),
-    sl: +signal.sl.toFixed(2),
+    tp: +formatPrice(rule.instrument, signal.tp),
+    sl: +formatPrice(rule.instrument, signal.sl),
     strategy: STRATEGY.label,
     strategy_id: rule.strategyId,
     time: formatTime(signal.timestamp),
@@ -39,20 +40,22 @@ export function payload(rule: AlertRule, signal: Signal, event: Event = 'signal.
 }
 
 const title = (rule: AlertRule, s: Signal) => `${s.side.toUpperCase()} ${rule.instrument} ${tfById(rule.timeframe).label}`;
-const body = (s: Signal) =>
-  `${STRATEGY.label} at ${s.price.toFixed(2)} · TP ${s.tp.toFixed(2)} · SL ${s.sl.toFixed(2)} · ${formatTime(s.timestamp)}`;
+const body = (rule: AlertRule, s: Signal) => {
+  const f = (n: number) => formatPrice(rule.instrument, n);
+  return `${STRATEGY.label} at ${f(s.price)} · TP ${f(s.tp)} · SL ${f(s.sl)} · ${formatTime(s.timestamp)}`;
+};
 
 async function post(url: string, json: unknown) {
   const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(json) });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
 }
 
-export const sendPush = async (rule: AlertRule, s: Signal) => Notifications.show(title(rule, s), body(s));
+export const sendPush = async (rule: AlertRule, s: Signal) => Notifications.show(title(rule, s), body(rule, s));
 
 export const sendDiscord = (url: string, rule: AlertRule, s: Signal, event: Event = 'signal.created') =>
   post(url, {
     username: 'GainzAlgo',
-    content: `${event === 'test' ? '[Test] ' : ''}**${title(rule, s)}** · ${body(s)}`,
+    content: `${event === 'test' ? '[Test] ' : ''}**${title(rule, s)}** · ${body(rule, s)}`,
   });
 
 export const sendWebhook = (url: string, rule: AlertRule, s: Signal, event: Event = 'signal.created') =>

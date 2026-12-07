@@ -34,33 +34,37 @@ export function useAlerts(onFired: (f: Fired) => void) {
     await AsyncStorage.setItem(KEY, JSON.stringify(next));
   }, []);
 
-  // One bar series per watched timeframe, kept current from the shared price feed.
-  const timeframes = [...new Set(state.rules.map((r) => r.timeframe))].sort().join(',');
+  // One bar series per watched instrument and timeframe ("BTC/USD|15"), kept current from the shared price feed.
+  const watched = [...new Set(state.rules.map((r) => `${r.instrument}|${r.timeframe}`))].sort().join(',');
   useEffect(() => {
-    if (!timeframes) return;
+    if (!watched) return;
     const series = new Map<string, Bar[]>();
     const loadedAt = new Map<string, number>();
     const seen = new Set<string>();
     const ctrl = new AbortController();
+    const keys = watched.split(',');
 
-    const load = (id: string) => {
+    const load = (key: string) => {
+      const [symbol, id] = key.split('|');
       const tf = tfById(id);
-      withRetry(() => fetchBars(tf.source, HISTORY * tf.factor, { signal: ctrl.signal }), ctrl.signal)
+      withRetry(() => fetchBars(symbol, tf.source, HISTORY * tf.factor, { signal: ctrl.signal }), ctrl.signal)
         .then((src) => {
-          series.set(id, resample(src, tf).slice(-HISTORY));
-          loadedAt.set(id, Date.now());
+          series.set(key, resample(src, tf).slice(-HISTORY));
+          loadedAt.set(key, Date.now());
         })
-        .catch(() => {}); // aborted: the watched timeframes changed
+        .catch(() => {}); // aborted: the watched pairs or timeframes changed
     };
-    timeframes.split(',').forEach(load);
+    keys.forEach(load);
 
-    const stop = onPrice((price, ts) => {
-      series.forEach((bars, id) => {
-        // Missed whole bars (phone asleep, connection lost): a signal computed across the hole would be
-        // false, so reload this timeframe and check again once it is back.
-        if (skipsBars(bars[bars.length - 1], ts, tfById(id)) && Date.now() - (loadedAt.get(id) ?? 0) > GAP_RELOAD_MS) {
-          series.delete(id);
-          load(id);
+    const onTick = (symbol: string) => (price: number, ts: number) => {
+      series.forEach((bars, key) => {
+        const [s, id] = key.split('|');
+        if (s !== symbol) return;
+        // Missed whole bars (phone asleep, connection lost, market closed): a signal computed across the
+        // hole would be false, so reload this series and check again once it is back.
+        if (skipsBars(bars[bars.length - 1], ts, tfById(id)) && Date.now() - (loadedAt.get(key) ?? 0) > GAP_RELOAD_MS) {
+          series.delete(key);
+          load(key);
           return;
         }
         const before = bars[bars.length - 1]?.timestamp;
@@ -70,23 +74,24 @@ export function useAlerts(onFired: (f: Fired) => void) {
         const last = signalOnClose(bars.slice(0, -1));
         if (!last) return;
         stateRef.current.rules
-          .filter((r) => r.timeframe === id && sideMatches(r.side, last.side))
+          .filter((r) => r.instrument === symbol && r.timeframe === id && sideMatches(r.side, last.side))
           .forEach((rule) => {
-            const key = `${rule.id}:${last.timestamp}`;
-            if (seen.has(key)) return;
-            seen.add(key);
+            const firedKey = `${rule.id}:${last.timestamp}`;
+            if (seen.has(firedKey)) return;
+            seen.add(firedKey);
             deliver(rule, last, stateRef.current.destinations).then((errors) =>
               firedRef.current({ rule, signal: last, errors }),
             );
           });
       });
-    });
+    };
+    const stops = [...new Set(keys.map((k) => k.split('|')[0]))].map((symbol) => onPrice(symbol, onTick(symbol)));
 
     return () => {
       ctrl.abort();
-      stop();
+      stops.forEach((stop) => stop());
     };
-  }, [timeframes]);
+  }, [watched]);
 
   return { state, loaded, save };
 }

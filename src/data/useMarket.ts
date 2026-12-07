@@ -33,7 +33,7 @@ function createLatest() {
 
 // Loads history for the timeframe, then folds live prices into the last bar.
 // Bars live in a ref so ticks don't re-render the screen; the chart is fed through the listener.
-export function useMarket(tf: Timeframe, listener: Listener) {
+export function useMarket(symbol: string, tf: Timeframe, listener: Listener) {
   const bars = useRef<Bar[]>([]);
   const [status, setStatus] = useState<PriceStatus>('connecting');
   const [error, setError] = useState<string | null>(null);
@@ -51,6 +51,7 @@ export function useMarket(tf: Timeframe, listener: Listener) {
     let loadedAt = 0;
     setLoading(true);
     setError(null);
+    latest.set(null); // the legend shows nothing rather than the previous pair or timeframe
 
     const flush = () => {
       if (!pending) return;
@@ -84,11 +85,11 @@ export function useMarket(tf: Timeframe, listener: Listener) {
         flush();
       }, FLUSH_MS);
     };
-    const stopPrices = listenPrices(onPrice);
+    const stopPrices = listenPrices(symbol, onPrice);
     const stopStatus = onStatus(setStatus);
 
     function load() {
-      withRetry(() => fetchBars(tf.source, VISIBLE_BARS * tf.factor, { signal: ctrl.signal }), ctrl.signal, (e) =>
+      withRetry(() => fetchBars(symbol, tf.source, VISIBLE_BARS * tf.factor, { signal: ctrl.signal }), ctrl.signal, (e) =>
         setError(describeError(e)),
       )
         .then((src) => {
@@ -111,7 +112,7 @@ export function useMarket(tf: Timeframe, listener: Listener) {
       stopPrices();
       stopStatus();
     };
-  }, [tf]);
+  }, [symbol, tf]);
 
   return { bars, status, error, latest: latest as Latest, loading };
 }

@@ -1,10 +1,10 @@
-import { forwardRef, useImperativeHandle, useRef, useState } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { StyleSheet } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import html from './chartHtml.generated';
 import type { Bar, Timeframe } from '../data/timeframes';
 import { periodMs } from '../data/timeframes';
-import { PRICE_PRECISION, SYMBOL } from '../data/twelvedata';
+import { instrumentFor } from '../data/instruments';
 import { colors } from '../theme';
 
 // The package types default P to undefined, which collapses props to never under TS 6.
@@ -24,6 +24,7 @@ export type ChartHandle = {
 };
 
 type Props = {
+  symbol: string;
   timeframe: Timeframe;
   onReady: () => void;
   onCrosshair: (bar: Bar | null) => void;
@@ -31,12 +32,18 @@ type Props = {
 };
 
 export const ChartView = forwardRef<ChartHandle, Props>(function ChartView(
-  { timeframe, onReady, onCrosshair, onPick },
+  { symbol, timeframe, onReady, onCrosshair, onPick },
   ref,
 ) {
   const web = useRef<WebView<object>>(null);
   const [instance, setInstance] = useState(0); // bumped to remount after Android's renderer dies
   const send = (msg: object) => web.current?.injectJavaScript(`window.__cmd(${JSON.stringify(msg)});true;`);
+  const inited = useRef(false);
+
+  // Another instrument: its ticker and price decimals (the bars follow from the market feed).
+  useEffect(() => {
+    if (inited.current) send({ t: 'symbol', ticker: symbol, pricePrecision: instrumentFor(symbol).precision });
+  }, [symbol]);
 
   useImperativeHandle(ref, () => ({
     setBars: (bars, opts = {}) =>
@@ -55,10 +62,11 @@ export const ChartView = forwardRef<ChartHandle, Props>(function ChartView(
   const onMessage = (e: WebViewMessageEvent) => {
     const m = JSON.parse(e.nativeEvent.data);
     if (m.t === 'loaded') {
+      inited.current = true;
       send({
         t: 'init',
-        ticker: SYMBOL,
-        pricePrecision: PRICE_PRECISION,
+        ticker: symbol,
+        pricePrecision: instrumentFor(symbol).precision,
         period: timeframe.period,
         periodMs: periodMs(timeframe),
       });

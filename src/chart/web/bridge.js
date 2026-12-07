@@ -24,7 +24,8 @@
   // with take-profit and stop-loss lines.
   var BUY_BG = '#1bff29';
   var SELL_BG = '#ff0000';
-  function fmt(n) { return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false }); }
+  var precision = 2; // the instrument's price decimals
+  function fmt(n) { return n.toLocaleString('en-US', { minimumFractionDigits: precision, maximumFractionDigits: precision, useGrouping: false }); }
   function drawSignals(p) {
     var ctx = p.ctx;
     var list = p.chart.getDataList();
@@ -163,6 +164,7 @@
       draw: drawSignals,
     });
     chart.createIndicator({ name: 'GA_SIGNALS', paneId: 'candle_pane' }, true);
+    precision = opts.pricePrecision;
     chart.setSymbol({ ticker: opts.ticker, pricePrecision: opts.pricePrecision, volumePrecision: 0 });
     chart.setPeriod(opts.period);
     chart.setOffsetRightDistance(8 * 10);
@@ -235,6 +237,11 @@
 
   var handlers = {
     init: init,
+    // Another instrument: its decimals for the price axis, price label and callouts.
+    symbol: function (m) {
+      precision = m.pricePrecision;
+      chart.setSymbol({ ticker: m.ticker, pricePrecision: m.pricePrecision, volumePrecision: 0 });
+    },
     // Replace every bar. keep: keep the visible range (replay steps) instead of jumping to the end.
     data: function (m) {
       bars = m.bars;

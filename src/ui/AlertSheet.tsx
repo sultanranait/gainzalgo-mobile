@@ -6,7 +6,7 @@ import { TIMEFRAMES, type Timeframe } from '../data/timeframes';
 import { INSTRUMENTS } from '../data/instruments';
 import type { Latest } from '../data/useMarket';
 import { STRATEGY, type Signal } from '../alerts/signals';
-import { ensurePushPermission, sendDiscord, sendWebhook } from '../alerts/deliver';
+import { ensurePushPermission, sendDiscord, sendPush, sendWebhook } from '../alerts/deliver';
 import { SIDE_OPTIONS, alertTfLabel, hasDestination, type AlertRule, type AlertState, type SideFilter } from '../alerts/types';
 import { alpha, colors, font } from '../theme';
 import { InstrumentLogo } from './Header';
@@ -333,15 +333,16 @@ function Destinations({ state, save, toast, latest, tf, symbol }: {
     toast('Destination removed.');
   };
 
-  const test = async (t: 'discord' | 'webhook') => {
-    const target = state.destinations[key(t)];
+  const test = async (t: 'push' | 'discord' | 'webhook') => {
     const rule = { ...newRule(symbol, tf.id), id: 'test' };
     const price = latest.get()?.close ?? 0;
     const sig: Signal = { timestamp: Date.now(), side: 'buy', price, tp: price * 1.01, sl: price * 0.99 };
     setBusy(t);
     try {
-      await (t === 'discord' ? sendDiscord(target, rule, sig, 'test') : sendWebhook(target, rule, sig, 'test'));
-      setMsg('Test sent. Check your channel.');
+      if (t === 'push') await sendPush(rule, sig, 'test');
+      else if (t === 'discord') await sendDiscord(state.destinations[key(t)], rule, sig, 'test');
+      else await sendWebhook(state.destinations[key(t)], rule, sig, 'test');
+      setMsg(t === 'push' ? 'Test notification sent.' : 'Test sent. Check your channel.');
     } catch (e) {
       setMsg(`Test failed: ${String((e as Error).message ?? e)}.`);
     } finally {
@@ -370,13 +371,20 @@ function Destinations({ state, save, toast, latest, tf, symbol }: {
         <Text style={s.p}>
           {push === 'granted' ? 'Alerts arrive as notifications on this phone.' : 'Allow notifications to get alerts on this phone.'}
         </Text>
-        <Button
-          label={push === 'granted' ? 'Notifications allowed' : 'Allow notifications'}
-          variant="light"
-          disabled={push === 'granted'}
-          onPress={async () => setPush((await ensurePushPermission()) ? 'granted' : 'denied')}
-          style={{ alignSelf: 'flex-start' }}
-        />
+        <View style={s.pushRow}>
+          <Button
+            label={push === 'granted' ? 'Notifications allowed' : 'Allow notifications'}
+            variant="light"
+            disabled={push === 'granted'}
+            onPress={async () => setPush((await ensurePushPermission()) ? 'granted' : 'denied')}
+            style={{ alignSelf: 'flex-start' }}
+          />
+          {push === 'granted' ? (
+            <Pressable onPress={() => test('push')} disabled={busy !== null} accessibilityRole="button" style={s.remove}>
+              <Text style={s.removeText}>{busy === 'push' ? 'Sending…' : 'Send test'}</Text>
+            </Pressable>
+          ) : null}
+        </View>
       </View>
 
       <Field label="Type">
@@ -444,6 +452,7 @@ function InfoDot() {
 const GRAY = '#8f8f8f';
 
 const s = StyleSheet.create({
+  pushRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   stack: { gap: 12 },
   toggles: { flexDirection: 'row', gap: 6 },
   help: { color: colors.muted, fontFamily: font.regular, fontSize: 12, lineHeight: 16 },

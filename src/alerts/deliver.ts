@@ -50,7 +50,8 @@ async function post(url: string, json: unknown) {
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
 }
 
-export const sendPush = async (rule: AlertRule, s: Signal) => Notifications.show(title(rule, s), body(rule, s));
+export const sendPush = async (rule: AlertRule, s: Signal, event: Event = 'signal.created') =>
+  Notifications.show(`${event === 'test' ? '[Test] ' : ''}${title(rule, s)}`, body(rule, s));
 
 export const sendDiscord = (url: string, rule: AlertRule, s: Signal, event: Event = 'signal.created') =>
   post(url, {

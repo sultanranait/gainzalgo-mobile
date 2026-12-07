@@ -37,9 +37,14 @@ export function useReplay(chart: RefObject<ChartHandle | null>, liveBars: RefObj
   const formation = useRef<{ finish: () => void; cancel: () => void } | null>(null);
   const speedRef = useRef(speed);
   const granRef = useRef(granularity);
+  // revealNext is created once, so it reads the current pair and timeframe through refs.
+  const symbolRef = useRef(symbol);
+  const tfRef = useRef(tf);
   const subCache = useRef<SubCache | null>(null);
   speedRef.current = speed;
   granRef.current = granularity;
+  symbolRef.current = symbol;
+  tfRef.current = tf;
 
   const setMode = (m: ReplayMode) => {
     modeRef.current = m;
@@ -69,7 +74,8 @@ export function useReplay(chart: RefObject<ChartHandle | null>, liveBars: RefObj
   // cursor (the API maximum). Bars revealed while it is in flight share it, so playback makes
   // one request rather than one per bar (the free plan allows 8 a minute).
   const subBarsFor = async (bar: Bar, next: Bar | undefined, g: Granularity): Promise<Bar[] | null> => {
-    const end = next?.timestamp ?? bar.timestamp + periodMs(tf);
+    const symbol = symbolRef.current;
+    const end = next?.timestamp ?? bar.timestamp + periodMs(tfRef.current);
     let c = subCache.current;
     if (!c || c.symbol !== symbol || c.granularity !== g || bar.timestamp < c.from || end > c.to) {
       const subTf = tfById(g);

@@ -6,6 +6,8 @@ A React Native app for Android and iOS with three things from the gainzalgo.com 
 2. **Replay**: pick a candle, then play the market forward from it.
 3. **Alerts**: get a push, Discord or webhook message when a strategy prints a BUY or SELL.
 
+**Download**: the [latest release](https://github.com/sultanranait/gainzalgo-mobile/releases/latest) has the Android `.apk` and the iOS `.ipa`. The `.ipa` is unsigned; see [Release builds](#release-builds) for installing it.
+
 ## Market data: Twelve Data
 
 [Twelve Data](https://twelvedata.com) has a free plan with an API key and no card.

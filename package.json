@@ -1,16 +1,16 @@
 {
   "name": "gainzalgo-mobile",
   "version": "1.0.0",
-  "main": "index.ts",
+  "private": true,
+  "scripts": {
+    "android": "react-native run-android",
+    "ios": "react-native run-ios",
+    "start": "react-native start",
+    "postinstall": "node scripts/build-chart-html.mjs",
+    "test": "node --test --disable-warning=MODULE_TYPELESS_PACKAGE_JSON \"src/**/*.test.ts\""
+  },
   "dependencies": {
-    "@expo-google-fonts/inter": "^0.4.2",
     "@react-native-async-storage/async-storage": "2.2.0",
-    "expo": "~58.1.1",
-    "expo-crypto": "~58.0.9",
-    "expo-font": "~58.0.12",
-    "expo-notifications": "~58.1.11",
-    "expo-splash-screen": "~58.0.15",
-    "expo-status-bar": "~58.0.5",
     "lucide-react-native": "^1.87.0",
     "react": "19.3.0",
     "react-native": "0.88.1",
@@ -19,18 +19,34 @@
     "react-native-webview": "14.0.1"
   },
   "devDependencies": {
+    "@babel/core": "^7.25.2",
+    "@babel/preset-env": "^7.25.3",
+    "@babel/runtime": "^7.25.0",
+    "@react-native-community/cli": "20.2.0",
+    "@react-native-community/cli-platform-android": "20.2.0",
+    "@react-native-community/cli-platform-ios": "20.2.0",
+    "@react-native/babel-preset": "0.88.1",
+    "@react-native/metro-config": "0.88.1",
+    "@react-native/typescript-config": "0.88.1",
     "@types/node": "^22.20.7",
     "@types/react": "~19.3.0",
     "klinecharts": "10.0.2",
     "typescript": "~6.0.3"
   },
-  "scripts": {
-    "start": "expo start",
-    "android": "expo run:android",
-    "ios": "expo run:ios",
-    "web": "expo start --web",
-    "postinstall": "node scripts/build-chart-html.mjs",
-    "test": "node --test --disable-warning=MODULE_TYPELESS_PACKAGE_JSON \"src/**/*.test.ts\""
+  "engines": {
+    "node": ">= 22.11.0"
   },
-  "private": true
+  "codegenConfig": {
+    "name": "AppSpecs",
+    "type": "modules",
+    "jsSrcsDir": "specs",
+    "android": {
+      "javaPackageName": "com.sultanrana.gainzalgocharts.specs"
+    },
+    "ios": {
+      "modulesProvider": {
+        "NativeLocalNotifications": "RCTNativeLocalNotifications"
+      }
+    }
+  }
 }

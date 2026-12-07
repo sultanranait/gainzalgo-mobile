@@ -1,8 +1,6 @@
 import { useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { StatusBar } from 'expo-status-bar';
+import { StatusBar, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { useFonts, Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold } from '@expo-google-fonts/inter';
 import { ChartView, type ChartHandle } from './src/chart/ChartView';
 import { DEFAULT_TIMEFRAME, tfById, type Bar } from './src/data/timeframes';
 import { hasApiKey } from './src/data/twelvedata';
@@ -20,11 +18,10 @@ import { useAlerts } from './src/alerts/useAlerts';
 import { colors, font } from './src/theme';
 
 export default function App() {
-  const [fontsLoaded] = useFonts({ Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold });
   return (
     <SafeAreaProvider>
-      <StatusBar style="light" />
-      {fontsLoaded ? <ChartScreen /> : <View style={s.root} />}
+      <StatusBar barStyle="light-content" />
+      <ChartScreen />
     </SafeAreaProvider>
   );
 }

@@ -1,22 +1,11 @@
-import * as Notifications from 'expo-notifications';
+import Notifications from '../../specs/NativeLocalNotifications';
 import { tfById } from '../data/timeframes';
 import { STRATEGY, type Signal } from './signals';
 import type { AlertRule, Destinations } from './types';
 
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowBanner: true,
-    shouldShowList: true,
-    shouldPlaySound: true,
-    shouldSetBadge: false,
-  }),
-});
-
 export async function ensurePushPermission(): Promise<boolean> {
-  const current = await Notifications.getPermissionsAsync();
-  if (current.granted) return true;
-  if (!current.canAskAgain) return false;
-  return (await Notifications.requestPermissionsAsync()).granted;
+  if ((await Notifications.getStatus()) === 'granted') return true;
+  return Notifications.requestPermission(); // resolves false at once if the user already said no
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -58,8 +47,7 @@ async function post(url: string, json: unknown) {
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
 }
 
-export const sendPush = (rule: AlertRule, s: Signal) =>
-  Notifications.scheduleNotificationAsync({ content: { title: title(rule, s), body: body(s) }, trigger: null });
+export const sendPush = async (rule: AlertRule, s: Signal) => Notifications.show(title(rule, s), body(s));
 
 export const sendDiscord = (url: string, rule: AlertRule, s: Signal, event: Event = 'signal.created') =>
   post(url, {

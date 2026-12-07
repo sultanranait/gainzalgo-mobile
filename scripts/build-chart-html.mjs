@@ -11,7 +11,7 @@ const klinecharts = read('node_modules/klinecharts/dist/umd/klinecharts.min.js')
 const bridge = read('src/chart/web/bridge.js').toString();
 const font = (w, file) =>
   `@font-face{font-family:Inter;font-weight:${w};src:url(data:font/ttf;base64,${read(
-    `node_modules/@expo-google-fonts/inter/${file}`,
+    `assets/fonts/${file}`,
   ).toString('base64')}) format('truetype');}`;
 
 const logoBars =
@@ -20,9 +20,9 @@ const logoBars =
 const html = `<!doctype html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <style>
-${font(400, '400Regular/Inter_400Regular.ttf')}
-${font(500, '500Medium/Inter_500Medium.ttf')}
-${font(700, '700Bold/Inter_700Bold.ttf')}
+${font(400, 'Inter-Regular.ttf')}
+${font(500, 'Inter-Medium.ttf')}
+${font(700, 'Inter-Bold.ttf')}
 html,body{margin:0;height:100%;background:#0a0a0d;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;font-family:Inter,system-ui,sans-serif}
 #wrap{position:relative;isolation:isolate;height:100%}
 #chart{position:absolute;inset:0}

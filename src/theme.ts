@@ -21,10 +21,11 @@ export const colors = {
 export const alpha = (hex: string, a: number) =>
   hex + Math.round(a * 255).toString(16).padStart(2, '0');
 
+// Bundled from assets/fonts: these are the PostScript names (iOS) and the file names (Android).
 export const font = {
-  regular: 'Inter_400Regular',
-  medium: 'Inter_500Medium',
-  semibold: 'Inter_600SemiBold',
-  bold: 'Inter_700Bold',
+  regular: 'Inter-Regular',
+  medium: 'Inter-Medium',
+  semibold: 'Inter-SemiBold',
+  bold: 'Inter-Bold',
   mono: Platform.select({ ios: 'Menlo', default: 'monospace' }),
 };

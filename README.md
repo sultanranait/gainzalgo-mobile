@@ -1,6 +1,6 @@
 # GainzAlgo Charts (mobile demo)
 
-A React Native app for Android and iOS with three things from the gainzalgo.com chart page, built to match its current mobile view:
+A React Native CLI app for Android and iOS with three things from the gainzalgo.com chart page, built to match its current mobile view:
 
 1. **One live chart**: BTC/USD, every timeframe from 1m to 12M. No login.
 2. **Replay**: pick a candle, then play the market forward from it.
@@ -21,12 +21,13 @@ Twelve Data has no volume for this pair, so the app has no volume pane. It has n
 
 ## Run it
 
-Requirements: Node 22+, a current Xcode with CocoaPods (iOS 16.4+), and the Android SDK with JDK 17 (Android 7.0+).
+Requirements: Node 22+, a current Xcode with CocoaPods (iOS 15.1+), and the Android SDK with JDK 17 (Android 7.0+). See the React Native [environment setup](https://reactnative.dev/docs/set-up-your-environment) guide.
 
 ```bash
 npm install
-cp .env.example .env    # then paste your key, see below
-npx expo run:ios        # or: npx expo run:android
+cp .env.example .env              # then paste your key, see below
+(cd ios && pod install)           # iOS only, once
+npm run ios                       # or: npm run android
 ```
 
 ### Adding the API key
@@ -35,10 +36,10 @@ npx expo run:ios        # or: npx expo run:android
 2. Put it in `.env`:
 
    ```
-   EXPO_PUBLIC_TWELVE_DATA_API_KEY=your_key_here
+   TWELVE_DATA_API_KEY=your_key_here
    ```
 
-`.env` is gitignored, so no key is committed. Expo reads it at build time, which means a release build carries the key inside the app. That is fine for a demo. A production app would call the provider through its own backend instead.
+`.env` is gitignored, so no key is committed. `babel.config.js` inlines the key into the JavaScript bundle at build time, which means a release build carries the key inside the app. That is fine for a demo. A production app would call the provider through its own backend instead. After changing `.env`, restart Metro.
 
 The free plan allows 8 history requests a minute and 800 a day. If the app hits the per-minute limit, for example after switching timeframes quickly, it waits and retries on its own.
 
@@ -47,12 +48,11 @@ The free plan allows 8 history requests a minute and 800 a day. If the app hits 
 Create `.env` first: the key is built into the app.
 
 ```bash
-npx expo prebuild                     # generates android/ and ios/
 cd android && ./gradlew assembleRelease
 # -> android/app/build/outputs/apk/release/app-release.apk
 ```
 
-iOS, unsigned:
+iOS, unsigned (after `pod install`):
 
 ```bash
 xcodebuild -workspace ios/GainzAlgoCharts.xcworkspace -scheme GainzAlgoCharts \
@@ -63,7 +63,7 @@ mkdir -p build/Payload && cp -R build/GainzAlgoCharts.xcarchive/Products/Applica
 (cd build && zip -qr GainzAlgoCharts.ipa Payload)
 ```
 
-The `.ipa` is unsigned. To install it on an iPhone, re-sign it with your own Apple ID or team, for example with Sideloadly, AltStore or `codesign`. To try it without a device, run `npx expo run:ios` against a simulator.
+The `.ipa` is unsigned. To install it on an iPhone, re-sign it with your own Apple ID or team, for example with Sideloadly, AltStore or `codesign`. To try it without a device, run `npm run ios` against a simulator.
 
 ### Tests
 
@@ -83,8 +83,11 @@ src/data/                    Twelve Data client, shared price feed, timeframe ma
 src/replay/                  formation rules (pure, tested) + useReplay state machine
 src/alerts/                  signal detection, rule storage, delivery
 src/ui/                      header, legend, sheets, replay bar, alert manager
+specs/                       Turbo Native Module spec for notifications
+android/, ios/               native projects
 ```
 
+- **React Native CLI, New Architecture.** Plain React Native 0.88 with Hermes, Fabric and Turbo Modules. Alert notifications come from a small native module: one TypeScript spec (`specs/NativeLocalNotifications.ts`), with Codegen bindings implemented in Kotlin (`LocalNotificationsModule.kt`) and Objective-C++ (`RCTNativeLocalNotifications.mm`). Inter ships with the app as native font assets.
 - **Same chart engine as the site.** gainzalgo.com draws with [KLineChart](https://klinecharts.com) 10.0.2. The app uses the same version with the same colors, grid, crosshair, last-price label and countdown. The page is built into the app at install time (`scripts/build-chart-html.mjs`, with Inter embedded), so the chart needs no CDN.
 - **The WebView only draws.** Data, replay state and alert evaluation live in React Native, mostly as pure functions with tests. All UI around the chart is native.
 - **Design tokens** come from the site's `--calc-*` CSS variables (`src/theme.ts`). Sizes, radii and spacing were measured from the live mobile page at the same width.

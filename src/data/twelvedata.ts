@@ -8,7 +8,7 @@ export const SYMBOL = 'BTC/USD';
 export const EXCHANGE = 'Coinbase Pro'; // same venue gainzalgo.com charts BTC/USD from
 export const PRICE_PRECISION = 2;
 
-const apiKey = () => process.env.EXPO_PUBLIC_TWELVE_DATA_API_KEY ?? '';
+const apiKey = () => process.env.TWELVE_DATA_API_KEY ?? ''; // inlined from .env by babel.config.js
 export const hasApiKey = () => apiKey().length > 0;
 
 type Row = { datetime: string; open: string; high: string; low: string; close: string; volume?: string };

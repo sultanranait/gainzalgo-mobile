@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Info, Plug, Search } from 'lucide-react-native';
-import * as Notifications from 'expo-notifications';
+import Notifications from '../../specs/NativeLocalNotifications';
 import { TIMEFRAMES, type Timeframe } from '../data/timeframes';
 import { SYMBOL } from '../data/twelvedata';
 import type { Latest } from '../data/useMarket';
@@ -308,7 +308,7 @@ function Destinations({ state, save, toast, latest, tf }: {
   const [busy, setBusy] = useState<string | null>(null);
 
   useEffect(() => {
-    Notifications.getPermissionsAsync().then((p) => setPush(p.status));
+    Notifications.getStatus().then(setPush);
   }, []);
 
   const key = (t: 'discord' | 'webhook') => (t === 'discord' ? 'discordUrl' : 'webhookUrl');

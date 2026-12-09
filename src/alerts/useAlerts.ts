@@ -5,7 +5,7 @@ import { fetchBars, withRetry } from '../data/twelvedata';
 import { onPrice } from '../data/priceFeed';
 import { signalOnClose, type Signal } from './signals';
 import { deliver } from './deliver';
-import { EMPTY_STATE, sideMatches, type AlertRule, type AlertState } from './types';
+import { EMPTY_STATE, hasDestination, sideMatches, type AlertRule, type AlertState } from './types';
 
 const KEY = 'gainzalgo:alerts:v1';
 const HISTORY = 300;
@@ -24,7 +24,15 @@ export function useAlerts(onFired: (f: Fired) => void) {
 
   useEffect(() => {
     AsyncStorage.getItem(KEY)
-      .then((raw) => raw && setState({ ...EMPTY_STATE, ...JSON.parse(raw) }))
+      .then((raw) => {
+        if (!raw) return;
+        const saved = JSON.parse(raw);
+        // Saves from 1.0.0 have no email destination or Email switch yet.
+        setState({
+          rules: (saved.rules ?? []).map((r: AlertRule) => ({ ...r, emailEnabled: r.emailEnabled ?? false })),
+          destinations: { ...EMPTY_STATE.destinations, ...saved.destinations },
+        });
+      })
       .catch(() => {})
       .finally(() => setLoaded(true));
   }, []);
@@ -35,7 +43,12 @@ export function useAlerts(onFired: (f: Fired) => void) {
   }, []);
 
   // One bar series per watched instrument and timeframe ("BTC/USD|15"), kept current from the shared price feed.
-  const watched = [...new Set(state.rules.map((r) => `${r.instrument}|${r.timeframe}`))].sort().join(',');
+  // A rule with nowhere to send is not watched.
+  const watched = [
+    ...new Set(state.rules.filter((r) => hasDestination(r, state.destinations)).map((r) => `${r.instrument}|${r.timeframe}`)),
+  ]
+    .sort()
+    .join(',');
   useEffect(() => {
     if (!watched) return;
     const series = new Map<string, Bar[]>();
@@ -73,13 +86,14 @@ export function useAlerts(onFired: (f: Fired) => void) {
         // A new bar opened, so the one before it just closed: check it for a signal.
         const last = signalOnClose(bars.slice(0, -1));
         if (!last) return;
-        stateRef.current.rules
-          .filter((r) => r.instrument === symbol && r.timeframe === id && sideMatches(r.side, last.side))
+        const { rules, destinations } = stateRef.current;
+        rules
+          .filter((r) => r.instrument === symbol && r.timeframe === id && sideMatches(r.side, last.side) && hasDestination(r, destinations))
           .forEach((rule) => {
             const firedKey = `${rule.id}:${last.timestamp}`;
             if (seen.has(firedKey)) return;
             seen.add(firedKey);
-            deliver(rule, last, stateRef.current.destinations).then((errors) =>
+            deliver(rule, last, destinations).then((errors) =>
               firedRef.current({ rule, signal: last, errors }),
             );
           });

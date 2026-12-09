@@ -1,15 +1,19 @@
 const path = require('node:path');
 
-// The Twelve Data key is read from .env and inlined into the bundle at build time (see README).
+// Keys and ids are read from .env and inlined into the bundle at build time (see README).
 try {
   process.loadEnvFile(path.join(__dirname, '.env'));
 } catch {} // no .env: the app starts and explains how to add a key
 
-const inlineApiKey = ({ types: t }) => ({
+// process.env.TWELVE_DATA_* and process.env.EMAILJS_* (metro.config.js keys its cache on the same names)
+const INLINED = /^(TWELVE_DATA|EMAILJS)_\w+$/;
+
+const inlineEnv = ({ types: t }) => ({
   visitor: {
     MemberExpression(p) {
-      if (p.matchesPattern('process.env.TWELVE_DATA_API_KEY')) {
-        p.replaceWith(t.stringLiteral(process.env.TWELVE_DATA_API_KEY ?? ''));
+      const name = p.node.property.name;
+      if (!p.node.computed && INLINED.test(name) && p.get('object').matchesPattern('process.env')) {
+        p.replaceWith(t.stringLiteral(process.env[name] ?? ''));
       }
     },
   },
@@ -17,5 +21,5 @@ const inlineApiKey = ({ types: t }) => ({
 
 module.exports = {
   presets: ['module:@react-native/babel-preset'],
-  plugins: [inlineApiKey],
+  plugins: [inlineEnv],
 };

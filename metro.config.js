@@ -13,8 +13,10 @@ try {
  * @type {import('@react-native/metro-config').MetroConfig}
  */
 const config = {
-  // babel.config.js inlines the key from .env, so a new key must not reuse cached transforms.
-  cacheVersion: createHash('sha256').update(process.env.TWELVE_DATA_API_KEY ?? '').digest('hex'),
+  // babel.config.js inlines these values from .env, so changing one must not reuse cached transforms.
+  cacheVersion: createHash('sha256')
+    .update(Object.keys(process.env).filter((n) => /^(TWELVE_DATA|EMAILJS)_/.test(n)).sort().map((n) => `${n}=${process.env[n]}`).join('\n'))
+    .digest('hex'),
 };
 
 module.exports = mergeConfig(getDefaultConfig(__dirname), config);

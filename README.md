@@ -4,7 +4,7 @@ A React Native CLI app for Android and iOS with three things from the gainzalgo.
 
 1. **One live chart**: BTC/USD by default, every timeframe from 1m to 12M. Tap the pair to switch to EUR/USD, gold (XAU/USD) or Apple (AAPL). No login.
 2. **Replay**: pick a candle, then play the market forward from it.
-3. **Alerts**: get a push, Discord or webhook message when a strategy prints a BUY or SELL.
+3. **Alerts**: get an email, a Discord message, a webhook call or a push notification when a strategy prints a BUY or SELL.
 
 **Download**: the [latest release](https://github.com/sultanranait/gainzalgo-mobile/releases/latest) has the Android `.apk` and the iOS `.ipa`. The `.ipa` is unsigned; see [Release builds](#release-builds) for installing it.
 
@@ -26,7 +26,7 @@ Requirements: Node 22+, a current Xcode with CocoaPods (iOS 15.1+), and the Andr
 
 ```bash
 npm install
-cp .env.example .env              # then paste your key, see below
+cp .env.example .env              # then add your keys, see below
 (cd ios && pod install)           # iOS only, once
 npm run ios                       # or: npm run android
 ```
@@ -44,9 +44,34 @@ npm run ios                       # or: npm run android
 
 The free plan allows 8 history requests a minute and 800 a day. If the app hits the per-minute limit, for example after switching timeframes quickly, it waits and retries on its own.
 
+### Email alerts (EmailJS)
+
+The app has no server, so alert emails go out through [EmailJS](https://www.emailjs.com), a service built for sending email from client apps. Its free plan sends 200 emails a month, at most one a second (the app spaces them out). It sends through a mailbox you connect, so alerts arrive from that address.
+
+1. Create a free account at emailjs.com.
+2. **Email Services → Add New Service → Gmail** (or another provider) and connect the mailbox alerts should come from. On Google's consent screen, allow it to send email on your behalf. Copy the **Service ID**.
+3. **Email Templates → Create New Template**:
+   - **To Email**: `{{to_email}}`
+   - **From Name**: `GainzAlgo Alerts`
+   - **Subject**: `{{{subject}}}` (three braces, so the `/` in `BTC/USD` is not escaped)
+   - **Content**: open the code editor and paste [`docs/email-template.html`](docs/email-template.html).
+
+   Save and copy the **Template ID**.
+4. **Account → General**: copy the **Public Key**.
+5. **Account → Security → API Settings**: choose **Hybrid** and leave *Require Private Key for server-side requests* off, then **Save Changes**. EmailJS counts calls from a native app as server-side, and the default *Client-side* setting rejects them with "API access from server-side environments is disabled".
+6. Add the three values to `.env`:
+
+   ```
+   EMAILJS_SERVICE_ID=service_...
+   EMAILJS_TEMPLATE_ID=template_...
+   EMAILJS_PUBLIC_KEY=...
+   ```
+
+These ids are public by design: they can only send this template. Without them the app still runs, and the Email card says email is not set up in this build.
+
 ### Release builds
 
-Create `.env` first: the key is built into the app.
+Create `.env` first: the keys are built into the app.
 
 ```bash
 cd android && ./gradlew assembleRelease
@@ -72,7 +97,7 @@ The `.ipa` is unsigned. To install it on an iPhone, re-sign it with your own App
 npm test
 ```
 
-These cover replay timing and candle formation, timeframe resampling, live-tick folding and signal detection.
+These cover replay timing and candle formation, timeframe resampling, live-tick folding, signal detection and alert delivery to every destination.
 
 ## How it's built
 
@@ -85,6 +110,7 @@ src/replay/                  formation rules (pure, tested) + useReplay state ma
 src/alerts/                  signal detection, rule storage, delivery
 src/ui/                      header, legend, sheets, replay bar, alert manager
 specs/                       Turbo Native Module spec for notifications
+docs/email-template.html     the alert email, pasted into EmailJS
 android/, ios/               native projects
 ```
 
@@ -108,21 +134,50 @@ Replay follows the website's behavior:
 
 ### Alerts
 
-On gainzalgo.com, alerts fire when a GainzAlgo indicator prints a BUY/SELL signal. The site sends them to email, Discord or a webhook.
+On gainzalgo.com, alerts fire when a GainzAlgo indicator prints a BUY/SELL signal. The site sends them to email, Discord or a webhook, and so does the app.
 
 The indicators are proprietary, so this demo uses a transparent stand-in strategy, **EMA 9/21 Cross**. It has the same shape: one BUY or SELL on a closed candle, with take-profit and stop-loss levels set 1.5 and 1 ATR away. Its signals are drawn as the site's BUY/SELL callouts with TP/SL, so you can see what triggers an alert.
 
 The alert manager (*Chart options → Add alert*) has the site's three tabs:
 
-- **This chart**: the alert for the charted pair. Pick a timeframe, which signals to act on (*Buy and Sell / Buy / Sell*) and where to send them.
+- **This chart**: the alert for the charted pair. Pick a timeframe, which signals to act on (*Buy and Sell / Buy / Sell*) and where to send them: **Email**, **Discord**, **Webhook** (the site's three) and **Push**. Tapping a destination that isn't set up yet opens its form.
 - **All alerts**: add an instrument, and edit each alert's timeframe, strategy, side and destinations. A counter shows "n / 20 instruments".
 - **Destinations**:
-  - *Push* (a notification on this phone) stands in for the site's email, which needs a server.
-  - *Discord webhook* and *Custom webhook* URLs, each with *Send test*. Webhooks receive JSON using the site's field names (`event, instrument, timeframe, side, price, tp, sl, time, created_at…`).
+  - *Email*: the address alerts go to, with *Send test email*. Sent with EmailJS (see [Email alerts](#email-alerts-emailjs)).
+  - *Discord webhook*: posts a message to a Discord channel.
+  - *Custom webhook*: pick it in the **Type** menu. Any HTTPS URL gets a JSON `POST` for each signal, using the site's field names.
+  - *Push*: a notification on this phone.
+
+  Each one has *Send test*, so you can see it work without waiting for a signal.
+
+A custom webhook receives:
+
+```json
+{
+  "event": "signal.created",
+  "signal_id": "BTC/USD-1-1796826600000",
+  "instrument": "BTC/USD",
+  "symbol": "BTCUSD",
+  "timeframe": "1m",
+  "side": "buy",
+  "price": 50910.32,
+  "tp": 51419.42,
+  "sl": 50401.22,
+  "strategy": "EMA 9/21 Cross",
+  "strategy_id": "ema-cross",
+  "time": "9 Dec 2026, 14:30 UTC",
+  "time_iso": "2026-12-09T14:30:00.000Z",
+  "created_at": "2026-12-09T14:31:00.412Z"
+}
+```
+
+*Send test* posts the same body with `"event": "test"`.
+
+**Trying it**: open *Chart options → Add alert → Destinations*, add your email and a webhook URL (a free catcher such as webhook.site works), and press each *Send test*. For real signals, go to *This chart*, pick **1m**, turn on Email, Webhook and Discord, and press *Save*. EMA 9/21 crosses on 1m come roughly once an hour, and every destination that is on gets the same signal.
 
 Changes stay in a draft until **Save**. "You have unsaved changes" offers *Discard*, and closing with unsaved changes asks first.
 
-Limit: alerts are checked on the phone, so they fire while the app is open (foreground or recently backgrounded). Delivering with the app closed is what the website's backend does, and is out of scope for a client-only demo.
+Limit: alerts are checked on the phone, so they fire while the app is open (foreground or recently backgrounded). Delivering with the app closed is what the website's backend does, and is out of scope for a client-only demo. Saving an alert says so.
 
 ### Not included
 

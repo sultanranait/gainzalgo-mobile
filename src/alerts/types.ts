@@ -14,18 +14,23 @@ export type AlertRule = {
   timeframe: string; // timeframe id, e.g. '15'
   strategyId: string;
   side: SideFilter;
-  pushEnabled: boolean;
+  emailEnabled: boolean;
   discordEnabled: boolean;
   webhookEnabled: boolean;
+  pushEnabled: boolean;
 };
 
-export type Destinations = { discordUrl: string; webhookUrl: string };
+export type Destinations = { email: string; discordUrl: string; webhookUrl: string };
 
 export type AlertState = { rules: AlertRule[]; destinations: Destinations };
 
-export const EMPTY_STATE: AlertState = { rules: [], destinations: { discordUrl: '', webhookUrl: '' } };
+export const EMPTY_STATE: AlertState = { rules: [], destinations: { email: '', discordUrl: '', webhookUrl: '' } };
 
-export const hasDestination = (r: AlertRule) => r.pushEnabled || r.discordEnabled || r.webhookEnabled;
+// True when the rule sends somewhere: a switch that is on with its destination set up, or Push.
+export const hasDestination = (r: AlertRule, d: Destinations) =>
+  (r.emailEnabled && !!d.email) || (r.discordEnabled && !!d.discordUrl) || (r.webhookEnabled && !!d.webhookUrl) || r.pushEnabled;
+
+export const isEmail = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s.trim());
 
 export const sideMatches = (filter: SideFilter, side: 'buy' | 'sell') => filter === 'both' || filter === side;
 
